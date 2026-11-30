@@ -3,10 +3,10 @@ import CoreKit
 import Modules
 
 extension AppState {
-    /// Ngưỡng báo (mặc định 5 GB). Để test: `defaults write <bundle-id> trashAlertBytes -int 1000000` (1 MB).
+    /// Ngưỡng báo (mặc định 2 GB). Để test: `defaults write <bundle-id> trashAlertBytes -int 1000000` (1 MB).
     static var trashAlertBytes: Int64 {
         let v = UserDefaults.standard.integer(forKey: "trashAlertBytes")
-        return v > 0 ? Int64(v) : 5_000_000_000
+        return v > 0 ? Int64(v) : 2_000_000_000
     }
 
     /// Đo Thùng rác (kể cả ổ ngoài). Không đo được khi thiếu Full Disk Access: kết quả rỗng khi đó KHÔNG có nghĩa là trống.

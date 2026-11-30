@@ -45,10 +45,10 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if state.fdaGuideOpen {
                 PermissionGuideView(close: { PermissionGuide.shared.close() }).padding(.bottom, 28)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.opacity)
             }
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: state.fdaGuideOpen)
+        .animation(.easeOut(duration: 0.15), value: state.fdaGuideOpen)
         .overlay(alignment: .bottomTrailing) { ToastStack() }
         .overlay { if state.settingsOpen { SettingsOverlay() } }
         .overlay { if state.paletteOpen { CommandPalette() } }

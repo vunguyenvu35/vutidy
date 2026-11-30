@@ -233,7 +233,7 @@ enum Chinese {
         "Báo khi pin tụt nhanh": "电量消耗过快时提醒",
         "Khi đang dùng pin và máy sắp hết pin vì một app ngốn CPU, Vutidy gửi thông báo kèm tên app. Chỉ báo, không tự đóng app.": "使用电池时，若某个占用大量 CPU 的应用即将耗尽电量，Vutidy 会发送通知并指出应用名称。仅提醒，不会自动退出应用。",
         "Báo khi Thùng rác đầy": "废纸篓过满时提醒",
-        "Khi Thùng rác vượt 5 GB, Vutidy gửi thông báo và gợi ý dọn. Chỉ báo, không tự xóa. Cần Full Disk Access để đo.": "废纸篓超过 5 GB 时，Vutidy 会发送通知并给出清理建议。只提醒，不会自动删除。测量需要完全磁盘访问权限。",
+        "Khi Thùng rác vượt 2 GB, Vutidy gửi thông báo và gợi ý dọn. Chỉ báo, không tự xóa. Cần Full Disk Access để đo.": "废纸篓超过 2 GB 时，Vutidy 会发送通知并给出清理建议。只提醒，不会自动删除。测量需要完全磁盘访问权限。",
         "%@ app đã gỡ vẫn còn bản ghi quyền trong macOS. System Settings không hiển thị và không cho xoá, nhưng vô hại vì không còn app nào dùng quyền đó.": "有 %@ 个已卸载应用在 macOS 中仍留有权限记录。系统设置不会显示也不允许删除，但由于已没有应用能使用这些权限，所以是无害的。",
         "Xoá": "移除",
         "Thu hồi": "撤销",

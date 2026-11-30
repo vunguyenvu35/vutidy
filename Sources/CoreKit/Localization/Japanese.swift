@@ -232,7 +232,7 @@ enum Japanese {
         "Báo khi pin tụt nhanh": "バッテリーが急減したら通知",
         "Khi đang dùng pin và máy sắp hết pin vì một app ngốn CPU, Vutidy gửi thông báo kèm tên app. Chỉ báo, không tự đóng app.": "バッテリー駆動中にCPUを大量に使うアプリで残量が尽きそうなとき、アプリ名つきで通知します。通知のみで、アプリを自動終了することはありません。",
         "Báo khi Thùng rác đầy": "ゴミ箱がいっぱいなら通知",
-        "Khi Thùng rác vượt 5 GB, Vutidy gửi thông báo và gợi ý dọn. Chỉ báo, không tự xóa. Cần Full Disk Access để đo.": "ゴミ箱が5GBを超えると、Vutidyが通知とおすすめを表示します。通知のみで、自動では削除しません。計測にはフルディスクアクセスが必要です。",
+        "Khi Thùng rác vượt 2 GB, Vutidy gửi thông báo và gợi ý dọn. Chỉ báo, không tự xóa. Cần Full Disk Access để đo.": "ゴミ箱が2GBを超えると、Vutidyが通知とおすすめを表示します。通知のみで、自動では削除しません。計測にはフルディスクアクセスが必要です。",
         "%@ app đã gỡ vẫn còn bản ghi quyền trong macOS. System Settings không hiển thị và không cho xoá, nhưng vô hại vì không còn app nào dùng quyền đó.": "削除済みのアプリ%@件の権限記録がmacOSに残っています。システム設定には表示されず削除もできませんが、権限を使うアプリがないため無害です。",
         "Xoá": "削除",
         "Thu hồi": "取り消す",

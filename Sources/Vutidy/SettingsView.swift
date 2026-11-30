@@ -275,7 +275,7 @@ struct SettingsOverlay: View {
                     SwitchRow(isOn: $state.autoCleanIrreversible, label: tr("Gồm cả mục không hoàn tác được")).disabled(!state.autoCleanAfterScan)
                 }
                 SettingRow(title: tr("Báo khi Thùng rác đầy"),
-                           desc: tr("Khi Thùng rác vượt 5 GB, Vutidy gửi thông báo và gợi ý dọn. Chỉ báo, không tự xóa. Cần Full Disk Access để đo."),
+                           desc: tr("Khi Thùng rác vượt 2 GB, Vutidy gửi thông báo và gợi ý dọn. Chỉ báo, không tự xóa. Cần Full Disk Access để đo."),
                            showDivider: true) {
                     SwitchRow(isOn: $state.notifyTrash, label: tr("Báo khi Thùng rác đầy"))
                 }

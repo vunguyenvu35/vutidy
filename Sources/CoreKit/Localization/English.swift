@@ -233,7 +233,7 @@ enum English {
         "Báo khi pin tụt nhanh": "Warn when battery drains fast",
         "Khi đang dùng pin và máy sắp hết pin vì một app ngốn CPU, Vutidy gửi thông báo kèm tên app. Chỉ báo, không tự đóng app.": "When you're on battery and an app using lots of CPU is about to drain it, Vutidy sends a notification naming the app. It only warns; it never quits apps.",
         "Báo khi Thùng rác đầy": "Warn when the Trash is full",
-        "Khi Thùng rác vượt 5 GB, Vutidy gửi thông báo và gợi ý dọn. Chỉ báo, không tự xóa. Cần Full Disk Access để đo.": "When the Trash goes over 5 GB, Vutidy sends a notification and a recommendation to empty it. It only warns, it never deletes by itself. Needs Full Disk Access to measure.",
+        "Khi Thùng rác vượt 2 GB, Vutidy gửi thông báo và gợi ý dọn. Chỉ báo, không tự xóa. Cần Full Disk Access để đo.": "When the Trash goes over 2 GB, Vutidy sends a notification and a recommendation to empty it. It only warns, it never deletes by itself. Needs Full Disk Access to measure.",
         "%@ app đã gỡ vẫn còn bản ghi quyền trong macOS. System Settings không hiển thị và không cho xoá, nhưng vô hại vì không còn app nào dùng quyền đó.": "%@ removed apps still have a permission record in macOS. System Settings does not list them and does not let you delete them, but it is harmless because no app is left to use the permission.",
         "Xoá": "Remove",
         "Thu hồi": "Revoke",
