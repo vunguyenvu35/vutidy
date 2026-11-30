@@ -337,6 +337,8 @@ final class AppState: ObservableObject {
         if ProcessInfo.processInfo.environment["VUTIDY_PAGE"] == nil { startSelfUpdateWatch() }
         announceUpdateIfAny()
         if ProcessInfo.processInfo.environment["VUTIDY_PAGE"] == nil { startAppUpdateSchedule(); startTrashWatch() }
+        // Chỉ để chụp màn hình / thử giao diện: VUTIDY_FAKE_TRASH=<bytes> giả lập dung lượng Thùng rác, không đụng thùng rác thật.
+        if let f = ProcessInfo.processInfo.environment["VUTIDY_FAKE_TRASH"], let b = Int64(f) { trashBytes = b }
         // Thử luồng cập nhật: VUTIDY_UPDATE_FEED=file://… (xem UpdateChecker) + VUTIDY_UPDATE_AUTOINSTALL=1 tự cài khi có bản mới.
         if ProcessInfo.processInfo.environment["VUTIDY_UPDATE_FEED"] != nil {
             Task { @MainActor in

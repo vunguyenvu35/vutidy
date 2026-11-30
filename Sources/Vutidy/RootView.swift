@@ -20,6 +20,7 @@ struct RootView: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 16) {
                                 FDABannerIfNeeded()
+                                TrashBannerIfNeeded()
                                 pageContent
                             }
                             // Nội dung luôn cao ít nhất bằng cửa sổ để hero có thể giãn, không để trống phía dưới.
@@ -87,6 +88,26 @@ struct FDABannerIfNeeded: View {
                           ? tr("Thiếu Full Disk Access — một số mục (Mail, Photos, Safari) sẽ không quét được.")
                           : AppDelegate.unbundledFDAMessage,
                       onDismiss: { state.fdaDismissed = true })
+        }
+    }
+}
+
+/// Gợi ý dọn Thùng rác ở trang chủ (Smart Scan): dùng chung thẻ `trash-full` và cách ẩn 7 ngày với băng chuyền ở popover.
+struct TrashBannerIfNeeded: View {
+    @EnvironmentObject var state: AppState
+    var body: some View {
+        if state.section == .smartScan, let r = state.recommendations.first(where: { $0.id == "trash-full" }) {
+            HStack(spacing: 12) {
+                Image(systemName: "trash").foregroundStyle(Theme.Review.base)
+                Text(r.title).font(Theme.Font.caption).foregroundStyle(Theme.Text.primary)
+                Spacer()
+                Button { state.section = .trash } label: { Label(r.actionTitle, systemImage: "trash") }
+                    .buttonStyle(PrimaryButtonStyle()).controlSize(.small)
+                Button { state.dismissStore.dismiss(r); state.pollSystem() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(PlainPointerStyle()).foregroundStyle(Theme.Text.secondary).help(tr("Ẩn thông báo"))
+            }
+            .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.Review.tint))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.Review.base.opacity(0.3)))
         }
     }
 }
