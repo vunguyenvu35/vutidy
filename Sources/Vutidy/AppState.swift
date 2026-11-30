@@ -372,6 +372,9 @@ final class AppState: ObservableObject {
         if ProcessInfo.processInfo.environment["VUTIDY_OPEN"] == "fdaguide" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in PermissionGuide.shared.show(state: self, openSettings: false) }
         }
+        if ProcessInfo.processInfo.environment["VUTIDY_OPEN"] == "trashalert" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in trashBytes = 9_391_484_928; TrashAlertPanel.shared.show(state: self) }
+        }
         if ProcessInfo.processInfo.environment["VUTIDY_OPEN"] == "popover" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
                 let host = NSHostingView(rootView: PopoverView().environmentObject(self).environmentObject(shortcuts).preferredColorScheme(.dark))
@@ -429,7 +432,8 @@ final class AppState: ObservableObject {
         ctx.trashBytes = trashBytes
         ctx.batteryDrainApps = batteryDrainApps.map(\.name)
         ctx.lastMalwareCheck = malwareReport?.date
-        recommendations = RecommendationEngine().cards(for: ctx, dismissed: dismissStore)
+        var th = RecommendationThresholds(); th.trashBytes = Self.trashAlertBytes
+        recommendations = RecommendationEngine(thresholds: th).cards(for: ctx, dismissed: dismissStore)
     }
 
     /// Thử mở các file chỉ Full Disk Access mới đọc được. `true` = đã cấp, `false` = bị từ chối (EPERM/EACCES),
