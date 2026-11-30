@@ -115,7 +115,7 @@ struct FDABanner: View {
             Text(message)
                 .font(Theme.Font.caption).foregroundStyle(Theme.Text.primary)
             Spacer()
-            // Cấp quyền có hướng dẫn: mở System Settings + bảng nổi để kéo/bật Vutidy, tự nhận khi đã cấp.
+            // Cấp quyền có hướng dẫn: thẻ hướng dẫn trong cửa sổ Vutidy (kéo/bật Vutidy trong System Settings), tự nhận khi đã cấp.
             Button { state.grantFullDiskAccess() } label: { Label(tr("Cấp quyền…"), systemImage: "lock.open") }
                 .buttonStyle(PrimaryButtonStyle()).controlSize(.small)
             if let onDismiss {

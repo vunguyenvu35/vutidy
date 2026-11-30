@@ -63,6 +63,7 @@ struct PopoverTopPin: NSViewRepresentable {
             guard let w = window else { return }
             top = w.frame.maxY
             guardStayOpen(w)
+            watchVisibility(w)
             let nc = NotificationCenter.default
             observers.append(nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: w, queue: .main) { [weak self, weak w] _ in
                 self?.top = w?.frame.maxY
@@ -72,15 +73,51 @@ struct PopoverTopPin: NSViewRepresentable {
             observers.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: w, queue: .main) { [weak self] _ in
                 DispatchQueue.main.async { self?.apply() }
             })
+            // SwiftUI đặt cửa sổ về dưới icon vào những lúc khó đoán (sau khi bấm chuột, khi app được kích hoạt, khi nội dung đổi cỡ):
+            // mỗi lần cửa sổ bị dời khỏi góc phải thì đặt lại ngay.
+            observers.append(nc.addObserver(forName: NSWindow.didMoveNotification, object: w, queue: .main) { [weak self, weak w] _ in
+                if let self, let w, w.isVisible { self.moveToCorner(w) }
+            })
+        }
+
+        private var visibilityObservation: NSKeyValueObservation?
+
+        /// Popover nằm ở góc trên bên phải màn hình, sát mép phải còn 10pt lề (như CleanMyMac), thay vì ngay dưới icon.
+        private func cornerX(_ w: NSWindow) -> CGFloat? {
+            guard let screen = w.screen ?? NSScreen.main else { return nil }
+            return screen.visibleFrame.maxX - w.frame.width - 10
+        }
+
+        /// Chỉ `setFrameOrigin` dời được cửa sổ MenuBarExtra: `setFrame(_:display:)` bị SwiftUI ghim lại vị trí dưới icon.
+        private var cornerMoves: [TimeInterval] = []
+        private func moveToCorner(_ w: NSWindow) {
+            guard let x = cornerX(w), abs(w.frame.minX - x) > 1 else { return }
+            // Chống vòng lặp: nếu SwiftUI cứ dời cửa sổ về lại thì dừng, không để luồng chính quay mãi (app đơ, bấm gì cũng không ăn).
+            let now = ProcessInfo.processInfo.systemUptime
+            cornerMoves = cornerMoves.filter { now - $0 < 0.5 }
+            guard cornerMoves.count < 6 else { return }
+            cornerMoves.append(now)
+            w.setFrameOrigin(NSPoint(x: x, y: w.frame.minY))
+        }
+
+        /// Đưa popover vào góc phải ngay khi nó hiện (đồng bộ, trước khi được vẽ nên không chớp ở chỗ cũ).
+        private func watchVisibility(_ w: NSWindow) {
+            visibilityObservation = w.observe(\.isVisible, options: [.old, .new]) { [weak self] w, change in
+                guard change.newValue == true, change.oldValue == false else { return }
+                self?.moveToCorner(w)
+            }
+            if w.isVisible { moveToCorner(w) }   // lần mở đầu tiên: cửa sổ đã hiện trước khi bộ theo dõi được gắn
         }
 
         func apply() {
             guard let w = window, let top, height > 1 else { return }
             let target = w.frameRect(forContentRect: NSRect(x: 0, y: 0, width: w.contentRect(forFrameRect: w.frame).width, height: height)).height
             guard abs(w.frame.height - target) > 0.5 || abs(w.frame.maxY - top) > 0.5 else { return }
+            // `setFrame` ghim x về chỗ dưới icon, nên đặt lại x bằng `setFrameOrigin`.
             w.setFrame(NSRect(x: w.frame.minX, y: top - target, width: w.frame.width, height: target), display: true)
+            w.setFrameOrigin(NSPoint(x: cornerX(w) ?? w.frame.minX, y: top - target))
         }
-        deinit { observers.forEach(NotificationCenter.default.removeObserver); monitors.forEach(NSEvent.removeMonitor) }
+        deinit { visibilityObservation?.invalidate(); observers.forEach(NotificationCenter.default.removeObserver); monitors.forEach(NSEvent.removeMonitor) }
     }
 }
 
@@ -114,7 +151,7 @@ struct PopoverView: View {
             }
             .padding(14)
         }
-        .frame(width: 400, alignment: .top)
+        .frame(width: Theme.Layout.popoverWidth, alignment: .top)
         .frame(maxHeight: Self.maxHeight)
         // Nền phải tràn qua vùng an toàn: cửa sổ MenuBarExtra có thể chừa một dải phía trên, nếu nền chỉ phủ phần nội dung
         // thì dải đó lộ lớp vật liệu mờ (màu của cửa sổ phía sau) thành một băng sai màu trên đầu popover.

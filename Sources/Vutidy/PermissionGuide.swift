@@ -2,36 +2,21 @@ import SwiftUI
 import AppKit
 import CoreKit
 
-/// Luồng cấp lại Full Disk Access có hướng dẫn (như CleanMyMac): mở System Settings, hiện một bảng nổi ngay cạnh đó với
-/// biểu tượng Vutidy để kéo vào danh sách, tự phát hiện khi quyền đã được cấp, và có nút đặt lại quyền khi nó bị kẹt.
+/// Luồng cấp lại Full Disk Access có hướng dẫn: hiện thẻ hướng dẫn ngay trong cửa sổ Vutidy (không còn bảng nổi che màn hình), có
+/// biểu tượng Vutidy để kéo vào danh sách của System Settings, tự phát hiện khi quyền đã được cấp, và có nút đặt lại quyền khi nó bị kẹt.
 @MainActor
 final class PermissionGuide {
     static let shared = PermissionGuide()
-    private var panel: NSPanel?
+    private weak var state: AppState?
     private var poll: Task<Void, Never>?
 
     static let fdaURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
 
-    func show(state: AppState, openSettings: Bool = true) {
+    func show(state: AppState) {
         guard AppDelegate.canRelaunch else { state.notify(AppDelegate.unbundledFDAMessage, .warning); return }
-        if openSettings { NSWorkspace.shared.open(Self.fdaURL) }
-        if panel == nil {
-            let host = NSHostingView(rootView: PermissionGuideView(close: { [weak self] in self?.close() })
-                .environmentObject(state).preferredColorScheme(.dark))
-            let p = NSPanel(contentRect: NSRect(origin: .zero, size: NSSize(width: 500, height: 250)),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            p.contentView = host
-            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
-            p.level = .floating; p.isFloatingPanel = true; p.hidesOnDeactivate = false
-            p.isMovableByWindowBackground = true
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            panel = p
-        }
-        if let p = panel, let screen = NSScreen.main {
-            let f = screen.visibleFrame
-            p.setFrameOrigin(NSPoint(x: f.midX - p.frame.width / 2, y: f.minY + 60))
-            p.orderFrontRegardless()
-        }
+        self.state = state
+        state.fdaGuideOpen = true
+        state.showMainWindow()
         poll?.cancel()
         poll = Task { @MainActor [weak self] in
             // macOS cập nhật quyền ngay khi bạn bật công tắc; hỏi lại mỗi giây cho đến khi thấy.
@@ -40,14 +25,14 @@ final class PermissionGuide {
                 // Đã cấp: macOS tự hỏi thoát và mở lại app, nên không hiện thêm bảng nào của Vutidy.
                 if state.hasFDA { self?.close(); return }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
-                if self?.panel == nil { return }
+                if state.fdaGuideOpen == false { return }
             }
         }
     }
 
     func close() {
         poll?.cancel(); poll = nil
-        panel?.orderOut(nil); panel = nil
+        state?.fdaGuideOpen = false
     }
 
     /// Xóa quyền đã lưu của Vutidy (`tccutil reset`) — dùng khi quyền bị kẹt hoặc danh sách có nhiều dòng Vutidy lẫn lộn.
@@ -94,6 +79,7 @@ struct PermissionGuideView: View {
                     VSpinner(size: 13, lineWidth: 2)
                     Text(tr("Đang chờ bạn cấp quyền…")).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary).lineLimit(1).fixedSize()
                     Spacer()
+                    Button(tr("Mở System Settings")) { NSWorkspace.shared.open(PermissionGuide.fdaURL) }.buttonStyle(SecondaryButtonStyle()).controlSize(.small)
                     Button(tr("Đặt lại quyền")) { reset() }.buttonStyle(TextActionStyle(color: Theme.Text.secondary)).disabled(resetting)
                         .help(tr("Dùng khi Vutidy đã bật nhưng vẫn báo thiếu quyền, hoặc có nhiều dòng Vutidy trong danh sách."))
                 }

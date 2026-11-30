@@ -82,7 +82,7 @@ enum Theme {
     enum Layout {
         static let sidebarWidth: CGFloat = 248
         static let toolbarHeight: CGFloat = 54
-        static let popoverWidth: CGFloat = 400
+        static let popoverWidth: CGFloat = 430
     }
 }
 
