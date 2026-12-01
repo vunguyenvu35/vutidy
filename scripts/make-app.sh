@@ -19,6 +19,7 @@ case "${ARCHS:-}" in
 esac
 
 swift build -c "$CONFIG" --product Vutidy "${ARCH_FLAGS[@]}"
+swift build -c "$CONFIG" --product VutidyHealthMonitor "${ARCH_FLAGS[@]}"
 BIN=$(swift build -c "$CONFIG" "${ARCH_FLAGS[@]}" --show-bin-path)
 
 DIST=${DIST_DIR:-dist}
@@ -48,6 +49,31 @@ cat > "$APP/Contents/Info.plist" <<P
 </dict></plist>
 P
 
+# Vutidy HealthMonitor: tiến trình nền (Login Item) theo dõi Thùng rác/pin khi đã thoát Vutidy. Là app riêng (bundle ID riêng) nằm trong
+# Contents/Library/LoginItems để SMAppService.loginItem đăng ký được; macOS cũng cấp Full Disk Access cho nó riêng.
+HM="$APP/Contents/Library/LoginItems/Vutidy HealthMonitor.app"
+mkdir -p "$HM/Contents/MacOS" "$HM/Contents/Resources"
+cp "$BIN/VutidyHealthMonitor" "$HM/Contents/MacOS/VutidyHealthMonitor"
+cp docs/assets/brand/AppIcon.icns "$HM/Contents/Resources/AppIcon.icns"
+cat > "$HM/Contents/Info.plist" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Vutidy HealthMonitor</string>
+  <key>CFBundleDisplayName</key><string>Vutidy HealthMonitor</string>
+  <key>CFBundleIdentifier</key><string>com.vutidy.app.healthmonitor</string>
+  <key>CFBundleExecutable</key><string>VutidyHealthMonitor</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <!-- Không Dock, không menu bar: chỉ chạy nền. -->
+  <key>LSUIElement</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+</dict></plist>
+P
+
 # Ký ad-hoc theo mặc định: mỗi lần build là một "app mới" với macOS nên quyền Full Disk Access có thể phải cấp lại.
 # Ký bằng chứng chỉ cố định (CODESIGN_IDENTITY) để quyền được giữ qua các lần build; chứng chỉ thật cần hardened runtime
 # + timestamp để có thể notarize.
@@ -59,5 +85,6 @@ else
 fi
 codesign --verify --deep --strict "$APP"
 
+codesign --verify --deep --strict "$HM"
 echo "Đã tạo $APP (v$VERSION, build $BUILD_NUMBER, $(lipo -archs "$APP/Contents/MacOS/Vutidy"))"
 if [[ "${1:-}" == "--open" ]]; then open "$APP"; fi

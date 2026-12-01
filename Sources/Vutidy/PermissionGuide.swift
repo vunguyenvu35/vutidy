@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import CoreKit
+import Modules
 
 /// Luồng cấp lại Full Disk Access có hướng dẫn: hiện thẻ hướng dẫn ngay trong cửa sổ Vutidy (không còn bảng nổi che màn hình), có
 /// biểu tượng Vutidy để kéo vào danh sách của System Settings, tự phát hiện khi quyền đã được cấp, và có nút đặt lại quyền khi nó bị kẹt.
@@ -10,20 +11,29 @@ final class PermissionGuide {
     private weak var state: AppState?
     private var poll: Task<Void, Never>?
 
+    /// Hướng dẫn cho app chính hay cho HealthMonitor (app riêng nên macOS cấp quyền riêng, có dòng riêng trong danh sách).
+    enum Target { case app, helper }
+
     static let fdaURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
 
-    func show(state: AppState) {
+    func show(state: AppState, target: Target = .app) {
         guard AppDelegate.canRelaunch else { state.notify(AppDelegate.unbundledFDAMessage, .warning); return }
         self.state = state
+        state.fdaGuideTarget = target
         state.fdaGuideOpen = true
         state.showMainWindow()
         poll?.cancel()
         poll = Task { @MainActor [weak self] in
             // macOS cập nhật quyền ngay khi bạn bật công tắc; hỏi lại mỗi giây cho đến khi thấy.
             while !Task.isCancelled {
-                state.checkFDA()
-                // Đã cấp: macOS tự hỏi thoát và mở lại app, nên không hiện thêm bảng nào của Vutidy.
-                if state.hasFDA { self?.close(); return }
+                // Đã cấp: app chính được macOS hỏi thoát và mở lại; HealthMonitor tự mở lại chính nó khi thấy có quyền.
+                if target == .helper {
+                    state.refreshHealthMonitor()
+                    if state.healthMonitorStatus?.hasFullDiskAccess == true { self?.close(); return }
+                } else {
+                    state.checkFDA()
+                    if state.hasFDA { self?.close(); return }
+                }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 if state.fdaGuideOpen == false { return }
             }
@@ -36,8 +46,8 @@ final class PermissionGuide {
     }
 
     /// Xóa quyền đã lưu của Vutidy (`tccutil reset`) — dùng khi quyền bị kẹt hoặc danh sách có nhiều dòng Vutidy lẫn lộn.
-    static func resetFullDiskAccess() async -> ProcessResult {
-        let id = Bundle.main.bundleIdentifier ?? "com.vutidy.app"
+    static func resetFullDiskAccess(helper: Bool = false) async -> ProcessResult {
+        let id = helper ? HealthMonitorPolicy.helperBundleID : (Bundle.main.bundleIdentifier ?? "com.vutidy.app")
         return await ProcessRunner.run(["tccutil", "reset", "SystemPolicyAllFiles", id], timeout: 15)
     }
 }
@@ -46,13 +56,16 @@ struct PermissionGuideView: View {
     @EnvironmentObject var state: AppState
     let close: () -> Void
     @ViewState private var resetting = false
+    private var forHelper: Bool { state.fdaGuideTarget == .helper }
+    private var targetURL: URL { forHelper ? AppState.healthMonitorURL : Bundle.main.bundleURL }
+    private var targetName: String { forHelper ? "Vutidy HealthMonitor" : "Vutidy" }
 
     var body: some View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "lock.shield.fill")
                     .font(.system(size: 18)).foregroundStyle(Theme.Review.base)
-                Text(tr("Cho phép Full Disk Access"))
+                Text(forHelper ? tr("Cho phép Full Disk Access cho HealthMonitor") : tr("Cho phép Full Disk Access"))
                     .font(.vt(size: 16, weight: .bold)).foregroundStyle(.white)
                 Spacer()
                 Button { close() } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
@@ -62,17 +75,17 @@ struct PermissionGuideView: View {
             Group {
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
-                        step("1", tr("Trong danh sách của System Settings, bật công tắc Vutidy."))
-                        step("2", tr("Chưa thấy Vutidy? Kéo biểu tượng bên cạnh vào danh sách."))
+                        step("1", forHelper ? tr("Trong danh sách của System Settings, bật công tắc Vutidy HealthMonitor.") : tr("Trong danh sách của System Settings, bật công tắc Vutidy."))
+                        step("2", forHelper ? tr("Chưa thấy Vutidy HealthMonitor? Kéo biểu tượng bên cạnh vào danh sách.") : tr("Chưa thấy Vutidy? Kéo biểu tượng bên cạnh vào danh sách."))
                         step("3", tr("Nhập mật khẩu hoặc dùng Touch ID nếu macOS hỏi."))
                     }
                     Spacer(minLength: 0)
                     VStack(spacing: 5) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundleURL.path))
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: targetURL.path))
                             .resizable().frame(width: 56, height: 56)
-                            .onDrag { NSItemProvider(contentsOf: Bundle.main.bundleURL) ?? NSItemProvider() }
+                            .onDrag { NSItemProvider(contentsOf: targetURL) ?? NSItemProvider() }
                             .help(tr("Kéo biểu tượng này vào danh sách"))
-                        Text("Vutidy").font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary)
+                        Text(targetName).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary)
                     }
                 }
                 HStack(spacing: 8) {
@@ -103,7 +116,7 @@ struct PermissionGuideView: View {
     func reset() {
         resetting = true
         Task {
-            let r = await PermissionGuide.resetFullDiskAccess()
+            let r = await PermissionGuide.resetFullDiskAccess(helper: forHelper)
             resetting = false
             if r.ok {
                 state.checkFDA()

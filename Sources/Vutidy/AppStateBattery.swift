@@ -7,7 +7,7 @@ extension AppState {
     func checkBatteryDrain(_ s: SystemSnapshot, now: Date = Date()) {
         guard BatteryDrain.isLow(s.battery) else {
             if !batteryDrainApps.isEmpty { batteryDrainApps = [] }
-            UserDefaults.standard.removeObject(forKey: "batteryDrainNotifiedAt")
+            UserDefaults.standard.removeObject(forKey: BatteryDrain.notifiedKey)
             return
         }
         guard !batteryDrainChecking, now.timeIntervalSince(batteryDrainCheckedAt ?? .distantPast) >= 60 else { return }
@@ -27,8 +27,10 @@ extension AppState {
     func notifyBatteryDrainIfNeeded(minutes: Int, apps: [BatteryDrain.Consumer], now: Date = Date()) {
         guard notifyBatteryDrain, !apps.isEmpty else { return }
         let d = UserDefaults.standard
-        if let at = d.object(forKey: "batteryDrainNotifiedAt") as? Date, now.timeIntervalSince(at) < 2 * 3600 { return }
-        d.set(now, forKey: "batteryDrainNotifiedAt")
+        // Tính cả lần HealthMonitor vừa báo: cùng một lần rút sạc thì chỉ báo một lần dù ai báo trước.
+        let last = [d.object(forKey: BatteryDrain.notifiedKey) as? Date, HealthMonitorPolicy.helperValue(BatteryDrain.notifiedKey) as? Date].compactMap { $0 }.max()
+        guard BatteryDrain.cooldownPassed(since: last, now: now) else { return }
+        d.set(now, forKey: BatteryDrain.notifiedKey)
         let names = apps.prefix(2).map(\.name).joined(separator: ", ")
         let text = trf("Máy sẽ hết pin trong khoảng %@ phút vì %@. Cắm sạc hoặc đóng bớt app đó.", "\(minutes)", names)
         notify(text, .warning)
