@@ -367,6 +367,7 @@ final class AppState: ObservableObject {
             }
         }
         refreshHealthMonitor()
+        enableHealthMonitorByDefaultOnce()
         // Kiểm thử không cần bấm chuột: VUTIDY_HEALTHMONITOR=on|off|status đăng ký/gỡ/xem HealthMonitor rồi in kết quả ra stderr.
         if let hm = ProcessInfo.processInfo.environment["VUTIDY_HEALTHMONITOR"] {
             Task { @MainActor in

@@ -24,6 +24,25 @@ extension AppState {
         healthMonitorStatus = HealthMonitorStatus.read().flatMap { $0.isAlive() ? $0 : nil }
     }
 
+    /// Mặc định bật: đăng ký HealthMonitor đúng một lần (lần đầu mở bản có helper). Sau đó tôn trọng lựa chọn của người dùng — tắt rồi thì không tự bật lại.
+    /// Không mở Cài đặt hệ thống ngay lúc khởi động; nếu macOS cần duyệt thì báo bằng toast, Cài đặt → Hành vi có nút để làm tiếp.
+    func enableHealthMonitorByDefaultOnce() {
+        let env = ProcessInfo.processInfo.environment
+        guard canUseHealthMonitor, env["VUTIDY_PAGE"] == nil, env["VUTIDY_HEALTHMONITOR"] == nil else { return }
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: "healthMonitorDefaultApplied") else { return }
+        d.set(true, forKey: "healthMonitorDefaultApplied")
+        guard Self.healthMonitorService.status == .notRegistered else { return }
+        do { try Self.healthMonitorService.register() } catch { return }
+        if Self.healthMonitorService.status == .enabled, healthMonitorRunning.isEmpty {
+            let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = false
+            NSWorkspace.shared.openApplication(at: Self.healthMonitorURL, configuration: cfg) { _, _ in }
+        } else if Self.healthMonitorService.status == .requiresApproval {
+            notify(tr("Hãy cho phép Vutidy HealthMonitor trong Cài đặt hệ thống → Mục đăng nhập."), .warning)
+        }
+        refreshHealthMonitor()
+    }
+
     func setHealthMonitor(_ on: Bool) {
         let svc = Self.healthMonitorService
         do {
