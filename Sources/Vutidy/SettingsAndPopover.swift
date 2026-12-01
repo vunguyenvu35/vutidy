@@ -681,14 +681,20 @@ private struct CarouselDriver: NSViewRepresentable {
         private var holdUntil = Date().addingTimeInterval(2)   // đứng yên một lúc ở hai đầu và lúc mới mở
         private var stepTarget: CGFloat?
         private var dragging = false, dragMoved = false, dragStartX: CGFloat = 0, dragStartScroll: CGFloat = 0
-        private let speed: CGFloat = 0.35      // pt mỗi khung hình (~21 pt/giây): chậm, đủ để liếc thấy thẻ khác
+        private let speed: CGFloat = 21        // pt mỗi giây: chậm, đủ để liếc thấy thẻ khác (tính theo thời gian thực, không phụ thuộc nhịp timer)
+        private var lastTick: CFTimeInterval?
+        private var subX: CGFloat?             // vị trí lẻ (chưa làm tròn pixel) để bước nhỏ không bị mất khi làm tròn
         private let cardStep: CGFloat = 178    // chiều rộng thẻ + khoảng cách
 
         override func viewDidMoveToWindow() {
             teardown()
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] e in self?.handle(e) ?? e }
-            timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
+            lastTick = nil; subX = nil
+            let t = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
+            t.tolerance = 0
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
             observer = NotificationCenter.default.addObserver(forName: CarouselDriver.stepNotification, object: nil, queue: .main) { [weak self] n in
                 guard let self, let sv = self.scroll, let step = n.object as? Int else { return }
                 self.stepTarget = sv.contentView.bounds.origin.x + CGFloat(step) * self.cardStep
@@ -705,7 +711,14 @@ private struct CarouselDriver: NSViewRepresentable {
         deinit { teardown() }
 
         // MARK: Tìm ScrollView ngang
+        private weak var cachedScroll: NSScrollView?
+        /// Tìm một lần rồi nhớ lại: quét cả cây view 60 lần/giây là nguyên nhân chính khiến băng chuyền bị giật.
         private var scroll: NSScrollView? {
+            if let c = cachedScroll, c.window === window, c.superview != nil { return c }
+            cachedScroll = locateScroll()
+            return cachedScroll
+        }
+        private func locateScroll() -> NSScrollView? {
             var node: NSView? = superview
             while let v = node {
                 if let f = Self.find(in: v, probe: self) { return f }
@@ -728,7 +741,8 @@ private struct CarouselDriver: NSViewRepresentable {
             let clip = s.contentView
             var nx = x
             if period > 0 { nx = x - floor(x / period) * period } else { nx = max(0, min(maxX(s), x)) }
-            clip.scroll(to: NSPoint(x: nx, y: clip.bounds.origin.y))
+            let scale = window?.backingScaleFactor ?? 2
+            clip.scroll(to: NSPoint(x: (nx * scale).rounded() / scale, y: clip.bounds.origin.y))   // khớp pixel: chữ không rung
             s.reflectScrolledClipView(clip)
             return nx
         }
@@ -776,6 +790,7 @@ private struct CarouselDriver: NSViewRepresentable {
         // Làm ở tầng AppKit (CAGradientLayer làm mặt nạ, cập nhật theo vị trí cuộn) để không bắt SwiftUI vẽ lại cả popover mỗi khung hình.
         private let fadeLayer = CAGradientLayer()
         private var maskedScroll: NSScrollView?
+        private var lastMaskLeft: CGFloat = -1, lastMaskWidth: CGFloat = -1
         private var boundsObserver: NSObjectProtocol?
 
         private func attachMask(_ sv: NSScrollView) {
@@ -789,6 +804,7 @@ private struct CarouselDriver: NSViewRepresentable {
                 if let self, let sv { self.updateMask(sv) }
             }
             maskedScroll = sv
+            lastMaskLeft = -1
             updateMask(sv)
         }
         private func detachMask() {
@@ -802,6 +818,8 @@ private struct CarouselDriver: NSViewRepresentable {
             let m = o.truncatingRemainder(dividingBy: cardStep)
             let k = min(min(m, cardStep - m), 24) / 24                 // 0 khi thẻ thẳng hàng ở vị trí nghỉ, 1 khi đang trượt giữa hai thẻ
             let left = 14 + 16 * (k * k * (3 - 2 * k)), right: CGFloat = 28
+            if abs(left - lastMaskLeft) < 0.25, abs(w - lastMaskWidth) < 0.5 { return }   // gần như không đổi: khỏi dựng lại mặt nạ
+            lastMaskLeft = left; lastMaskWidth = w
             CATransaction.begin(); CATransaction.setDisableActions(true)
             fadeLayer.frame = CGRect(origin: .zero, size: sv.bounds.size)
             fadeLayer.colors = [0, 0.18, 0.6, 1, 1, 0.6, 0.18, 0].map { NSColor.black.withAlphaComponent($0).cgColor }
@@ -813,7 +831,9 @@ private struct CarouselDriver: NSViewRepresentable {
             guard let sv = scroll else { return }
             if maskedScroll !== sv { attachMask(sv) }
             let m = maxX(sv)
-            guard m > 0, window?.isVisible == true else { return }
+            guard m > 0, window?.isVisible == true else { lastTick = nil; return }
+            let now = CACurrentMediaTime()
+            let dt = min(0.05, now - (lastTick ?? now)); lastTick = now
             let x = sv.contentView.bounds.origin.x
             let hovering = mouseInside
             if hovering, !dragging, NSCursor.current != .pointingHand { NSCursor.openHand.set() }
@@ -823,8 +843,13 @@ private struct CarouselDriver: NSViewRepresentable {
                 stepTarget = t - (raw - setX(raw, sv))   // nếu vừa quấn vòng thì dời đích theo
                 return
             }
-            if hovering || dragging || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Date() < holdUntil { return }
-            setX(x + speed, sv)
+            if hovering || dragging || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Date() < holdUntil { subX = nil; return }
+            // Lấy vị trí lẻ đã tích lũy nếu còn khớp với vị trí thực (chưa bị kéo/nút ‹ › dời đi chỗ khác).
+            var base = x
+            if let sx = subX, abs(sx - x) < 1 { base = sx }
+            let next = base + speed * CGFloat(dt)
+            setX(next, sv)
+            subX = period > 0 ? next - floor(next / period) * period : next
         }
     }
 }
