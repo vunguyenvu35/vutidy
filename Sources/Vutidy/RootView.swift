@@ -42,6 +42,13 @@ struct RootView: View {
             TitleBarArea().frame(height: 28).padding(.leading, Theme.Layout.sidebarWidth + 16)
                 .allowsHitTesting(!state.settingsOpen && !state.paletteOpen && state.confirmRequest == nil)
         }
+        .overlay(alignment: .bottom) {
+            if state.fdaGuideOpen {
+                PermissionGuideView(close: { PermissionGuide.shared.close() }).padding(.bottom, 28)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: state.fdaGuideOpen)
         .overlay(alignment: .bottomTrailing) { ToastStack() }
         .overlay { if state.settingsOpen { SettingsOverlay() } }
         .overlay { if state.paletteOpen { CommandPalette() } }

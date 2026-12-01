@@ -114,7 +114,7 @@ struct PopoverView: View {
             }
             .padding(14)
         }
-        .frame(width: 400, alignment: .top)
+        .frame(width: Theme.Layout.popoverWidth, alignment: .top)
         .frame(maxHeight: Self.maxHeight)
         // Nền phải tràn qua vùng an toàn: cửa sổ MenuBarExtra có thể chừa một dải phía trên, nếu nền chỉ phủ phần nội dung
         // thì dải đó lộ lớp vật liệu mờ (màu của cửa sổ phía sau) thành một băng sai màu trên đầu popover.
@@ -140,12 +140,6 @@ struct PopoverView: View {
                 HStack {
                     Text(tr("Gợi ý")).font(.vt(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
                     Spacer(minLength: 0)
-                    if cards.count > 2 {
-                        HStack(spacing: 6) {
-                            carouselButton("chevron.left", step: -1)
-                            carouselButton("chevron.right", step: 1)
-                        }
-                    }
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -159,14 +153,6 @@ struct PopoverView: View {
                 .padding(.horizontal, -14)   // băng chuyền chạy sát mép popover, thẻ đầu vẫn thẳng hàng với phần còn lại
             }
         }
-    }
-
-    /// Nút ‹ › cho băng chuyền (xem CarouselDriver): chuột không có trackpad vẫn xem được các thẻ còn lại.
-    func carouselButton(_ icon: String, step: Int) -> some View {
-        Button { NotificationCenter.default.post(name: CarouselDriver.stepNotification, object: step) } label: {
-            Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 22, height: 22).background(Circle().fill(Color.white.opacity(0.14)))
-        }.buttonStyle(PlainPointerStyle())
     }
 
     func recommendationCard(_ r: Recommendation) -> some View {
@@ -273,7 +259,7 @@ struct PopoverView: View {
         }
     }
 
-    /// Hai công tắc nhanh cạnh nhau: Real-time và (chỉ Mac Intel) Turbo Boost. Mỗi ô: biểu tượng + công tắc ở trên, tên + trạng thái ở dưới.
+    /// Công tắc nhanh Turbo Boost (chỉ Mac Intel), gọn trong một hàng: biểu tượng · tên + trạng thái · công tắc.
     @ViewBuilder var togglesRow: some View {
         if let t = turbo, t.isIntel, t.kextPath != nil || t.lowPowerMode != nil {
             let limited = t.turboLimited
@@ -287,22 +273,21 @@ struct PopoverView: View {
     }
 
     func toggleTile(symbol: String, tint: Color, title: String, status: String, isOn: Binding<Bool>, busy: Bool, help: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                IconTile(symbol: symbol, tint: isOn.wrappedValue ? tint : Theme.Text.secondary, size: 28)
-                Spacer(minLength: 0)
-                if busy { VSpinner(size: 14, lineWidth: 2) }
-                SwitchRow(isOn: isOn, label: title).disabled(busy)
-            }
-            VStack(alignment: .leading, spacing: 3) {
+        // Một hàng: biểu tượng · tên + trạng thái · công tắc (trước đây xếp hai tầng nên thẻ cao gấp đôi mà trống một nửa).
+        HStack(spacing: 10) {
+            IconTile(symbol: symbol, tint: isOn.wrappedValue ? tint : Theme.Text.secondary, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.vt(size: 14, weight: .semibold)).foregroundStyle(.white)
                 HStack(spacing: 5) {
                     Circle().fill(isOn.wrappedValue ? Theme.Signal.base : Theme.Text.tertiary).frame(width: 5, height: 5)
                     Text(status).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary).lineLimit(1)
                 }
             }
+            Spacer(minLength: 8)
+            if busy { VSpinner(size: 14, lineWidth: 2) }
+            SwitchRow(isOn: isOn, label: title).disabled(busy)
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).glassSurface(radius: 14, strong: false)
+        .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).glassSurface(radius: 14, strong: false)
         .help(help)
     }
 
@@ -712,6 +697,7 @@ private struct CarouselDriver: NSViewRepresentable {
             }
         }
         private func teardown() {
+            detachMask()
             if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
             timer?.invalidate(); timer = nil
             if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
@@ -784,8 +770,48 @@ private struct CarouselDriver: NSViewRepresentable {
         }
 
         // MARK: Tự trượt
+        // MARK: Mép mờ
+        // Hai mép băng chuyền mờ dần để thẻ trượt tới sát viền popover thì tan đi thay vì bị cắt thẳng. Mép trái rộng ra (tới ~30pt) khi thẻ đang
+        // trượt qua; khi một thẻ nằm thẳng hàng ở vị trí nghỉ (x = lề 14pt) thì co về đúng 14pt để thẻ đứng yên không bị mờ mất cạnh.
+        // Làm ở tầng AppKit (CAGradientLayer làm mặt nạ, cập nhật theo vị trí cuộn) để không bắt SwiftUI vẽ lại cả popover mỗi khung hình.
+        private let fadeLayer = CAGradientLayer()
+        private var maskedScroll: NSScrollView?
+        private var boundsObserver: NSObjectProtocol?
+
+        private func attachMask(_ sv: NSScrollView) {
+            guard maskedScroll !== sv else { return }
+            detachMask()
+            sv.wantsLayer = true
+            sv.layer?.mask = fadeLayer
+            fadeLayer.startPoint = CGPoint(x: 0, y: 0.5); fadeLayer.endPoint = CGPoint(x: 1, y: 0.5)
+            sv.contentView.postsBoundsChangedNotifications = true
+            boundsObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: sv.contentView, queue: .main) { [weak self, weak sv] _ in
+                if let self, let sv { self.updateMask(sv) }
+            }
+            maskedScroll = sv
+            updateMask(sv)
+        }
+        private func detachMask() {
+            if let o = boundsObserver { NotificationCenter.default.removeObserver(o); boundsObserver = nil }
+            maskedScroll?.layer?.mask = nil; maskedScroll = nil
+        }
+        private func updateMask(_ sv: NSScrollView) {
+            let w = sv.bounds.width
+            guard w > 60 else { return }
+            let o = sv.contentView.bounds.origin.x
+            let m = o.truncatingRemainder(dividingBy: cardStep)
+            let k = min(min(m, cardStep - m), 24) / 24                 // 0 khi thẻ thẳng hàng ở vị trí nghỉ, 1 khi đang trượt giữa hai thẻ
+            let left = 14 + 16 * (k * k * (3 - 2 * k)), right: CGFloat = 28
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            fadeLayer.frame = CGRect(origin: .zero, size: sv.bounds.size)
+            fadeLayer.colors = [0, 0.18, 0.6, 1, 1, 0.6, 0.18, 0].map { NSColor.black.withAlphaComponent($0).cgColor }
+            fadeLayer.locations = [0, left * 0.35 / w, left * 0.7 / w, left / w, 1 - right / w, 1 - right * 0.7 / w, 1 - right * 0.35 / w, 1].map { NSNumber(value: Double($0)) }
+            CATransaction.commit()
+        }
+
         private func tick() {
             guard let sv = scroll else { return }
+            if maskedScroll !== sv { attachMask(sv) }
             let m = maxX(sv)
             guard m > 0, window?.isVisible == true else { return }
             let x = sv.contentView.bounds.origin.x

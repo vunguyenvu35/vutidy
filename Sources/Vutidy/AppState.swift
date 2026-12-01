@@ -226,6 +226,8 @@ final class AppState: ObservableObject {
     /// Do PopoverView gán (cần `openWindow` của SwiftUI) để mở lại cửa sổ chính khi app đang ẩn ở menu bar.
     var openMainWindow: (() -> Void)?
     @Published var hasFDA = true
+    /// Thẻ hướng dẫn cấp Full Disk Access (hiện ngay trong cửa sổ chính).
+    @Published var fdaGuideOpen = false
     /// Thùng rác của user không đọc được (thiếu Full Disk Access) → không hiển thị số 0 gây hiểu nhầm.
     @Published var trashBlocked = false
     /// Cửa sổ chính đang ở chế độ full screen (không có nút đèn giao thông, không có toolbar).
@@ -370,7 +372,10 @@ final class AppState: ObservableObject {
         }
         if let sp = ProcessInfo.processInfo.environment["VUTIDY_SETTINGS"], let p = SettingsPage(rawValue: sp) { settingsPage = p; settingsOpen = true }
         if ProcessInfo.processInfo.environment["VUTIDY_OPEN"] == "fdaguide" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in PermissionGuide.shared.show(state: self, openSettings: false) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in PermissionGuide.shared.show(state: self) }
+        }
+        if ProcessInfo.processInfo.environment["VUTIDY_OPEN"] == "trashalert" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in trashBytes = 9_391_484_928; TrashAlertPanel.shared.show(state: self) }
         }
         if ProcessInfo.processInfo.environment["VUTIDY_OPEN"] == "popover" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
@@ -429,7 +434,8 @@ final class AppState: ObservableObject {
         ctx.trashBytes = trashBytes
         ctx.batteryDrainApps = batteryDrainApps.map(\.name)
         ctx.lastMalwareCheck = malwareReport?.date
-        recommendations = RecommendationEngine().cards(for: ctx, dismissed: dismissStore)
+        var th = RecommendationThresholds(); th.trashBytes = Self.trashAlertBytes
+        recommendations = RecommendationEngine(thresholds: th).cards(for: ctx, dismissed: dismissStore)
     }
 
     /// Thử mở các file chỉ Full Disk Access mới đọc được. `true` = đã cấp, `false` = bị từ chối (EPERM/EACCES),

@@ -43,6 +43,8 @@ cat > "$APP/Contents/Info.plist" <<P
   <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- Cho phép macOS dùng GPU tích hợp: không khai báo thì máy có GPU rời (AMD) bị ép dùng GPU rời, tốn điện và lần vẽ đầu bị chặn ~0,8 giây để đánh thức nó. -->
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
 </dict></plist>
 P
 

@@ -40,7 +40,7 @@ public struct RecommendationThresholds: Codable, Sendable {
     public var diskFreeFraction: Double = 0.10
     public var deepScanDays: Int = 7
     public var devJunkBytes: Int64 = 5_000_000_000
-    public var trashBytes: Int64 = 5_000_000_000
+    public var trashBytes: Int64 = 2_000_000_000
     public var loginItems: Int = 15
     public var batteryHealth: Double = 0.80
     public var memoryAvailableFraction: Double = 0.10
