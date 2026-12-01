@@ -234,6 +234,7 @@ final class AppState: ObservableObject {
     @Published var healthMonitorStatus: HealthMonitorStatus?
     /// Thẻ hướng dẫn cấp Full Disk Access (hiện ngay trong cửa sổ chính).
     @Published var fdaGuideOpen = false
+    var lastHealthMonitorKick = Date.distantPast
     /// Thùng rác của user không đọc được (thiếu Full Disk Access) → không hiển thị số 0 gây hiểu nhầm.
     @Published var trashBlocked = false
     /// Cửa sổ chính đang ở chế độ full screen (không có nút đèn giao thông, không có toolbar).
@@ -368,6 +369,7 @@ final class AppState: ObservableObject {
         }
         refreshHealthMonitor()
         enableHealthMonitorByDefaultOnce()
+        ensureHealthMonitorRunning()
         // Kiểm thử không cần bấm chuột: VUTIDY_HEALTHMONITOR=on|off|status đăng ký/gỡ/xem HealthMonitor rồi in kết quả ra stderr.
         if let hm = ProcessInfo.processInfo.environment["VUTIDY_HEALTHMONITOR"] {
             Task { @MainActor in
@@ -474,6 +476,7 @@ final class AppState: ObservableObject {
 
     func pollSystem() {
         pruneAlerts()
+        ensureHealthMonitorRunning()
         let s = sysmon.sample()
         if let prev = snapshot {
             let dt = min(10, max(0, s.date.timeIntervalSince(prev.date)))

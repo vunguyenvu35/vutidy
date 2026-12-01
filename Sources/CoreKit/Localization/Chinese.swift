@@ -226,6 +226,8 @@ enum Chinese {
         "Theo dõi nền (HealthMonitor)": "后台监控 (HealthMonitor)",
         "Một tiến trình nền nhỏ vẫn theo dõi Thùng rác và pin, báo cho bạn kể cả khi đã thoát Vutidy.": "一个小型后台进程会持续监控废纸篓和电池，即使退出 Vutidy 也会提醒你。",
         "Đang chạy nền.": "正在后台运行。",
+        "Đang chạy nền · cập nhật lúc %@": "正在后台运行 · 更新于 %@",
+        "Đang chạy nền · cập nhật lúc %@ · Thùng rác %@": "正在后台运行 · 更新于 %@ · 废纸篓 %@",
         "Đang chạy nền, nhưng cần Full Disk Access để đo Thùng rác.": "正在后台运行，但需要完全磁盘访问权限才能测量废纸篓。",
         "Đang khởi động…": "正在启动…",
         "Hãy cho phép Vutidy HealthMonitor trong Cài đặt hệ thống → Mục đăng nhập.": "请在“系统设置”→“登录项”中允许 Vutidy HealthMonitor。",

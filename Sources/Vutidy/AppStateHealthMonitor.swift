@@ -24,6 +24,29 @@ extension AppState {
         healthMonitorStatus = HealthMonitorStatus.read().flatMap { $0.isAlive() ? $0 : nil }
     }
 
+    /// Mở helper bằng launchd (`launchctl kickstart`) thay vì NSWorkspace: helper chạy bằng danh tính riêng của nó, giống lúc macOS tự mở khi đăng nhập,
+    /// nên quyền Full Disk Access nó báo là quyền THẬT của helper chứ không phải quyền mượn từ Vutidy (app mở nó). Lỗi thì quay về NSWorkspace.
+    func startHealthMonitor() {
+        let label = "gui/\(getuid())/\(HealthMonitorPolicy.helperBundleID)"
+        Task { @MainActor in
+            _ = await ProcessRunner.run(["/bin/launchctl", "kickstart", label], timeout: 10)
+            // `kickstart` trả về thành công cả khi launchd không dựng nổi tiến trình (vd. EX_CONFIG sau khi app bị ký lại): chờ rồi kiểm tra thật.
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if self.healthMonitorRunning.isEmpty {
+                let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = false
+                NSWorkspace.shared.openApplication(at: Self.healthMonitorURL, configuration: cfg) { _, _ in }
+            }
+        }
+    }
+
+    /// Helper đã được phép (công tắc bật) mà không chạy — ví dụ vừa bật lại trong Mục đăng nhập, macOS không tự mở ngay — thì mở lại. Tối đa mỗi 60 giây.
+    func ensureHealthMonitorRunning(now: Date = Date()) {
+        guard canUseHealthMonitor, Self.healthMonitorService.status == .enabled, healthMonitorRunning.isEmpty,
+              now.timeIntervalSince(lastHealthMonitorKick) > 60 else { return }
+        lastHealthMonitorKick = now
+        startHealthMonitor()
+    }
+
     /// Mặc định bật: đăng ký HealthMonitor đúng một lần (lần đầu mở bản có helper). Sau đó tôn trọng lựa chọn của người dùng — tắt rồi thì không tự bật lại.
     /// Không mở Cài đặt hệ thống ngay lúc khởi động; nếu macOS cần duyệt thì báo bằng toast, Cài đặt → Hành vi có nút để làm tiếp.
     func enableHealthMonitorByDefaultOnce() {
@@ -35,8 +58,7 @@ extension AppState {
         guard Self.healthMonitorService.status == .notRegistered else { return }
         do { try Self.healthMonitorService.register() } catch { return }
         if Self.healthMonitorService.status == .enabled, healthMonitorRunning.isEmpty {
-            let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = false
-            NSWorkspace.shared.openApplication(at: Self.healthMonitorURL, configuration: cfg) { _, _ in }
+            startHealthMonitor()
         } else if Self.healthMonitorService.status == .requiresApproval {
             notify(tr("Hãy cho phép Vutidy HealthMonitor trong Cài đặt hệ thống → Mục đăng nhập."), .warning)
         }
@@ -53,8 +75,7 @@ extension AppState {
         if on {
             // Đăng ký chỉ chắc chắn chạy từ lần đăng nhập sau: mở luôn cho bạn thấy hiệu lực ngay.
             if svc.status == .enabled, healthMonitorRunning.isEmpty {
-                let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = false
-                NSWorkspace.shared.openApplication(at: Self.healthMonitorURL, configuration: cfg) { _, _ in }
+                startHealthMonitor()
             }
             if svc.status == .requiresApproval {
                 notify(tr("Hãy cho phép Vutidy HealthMonitor trong Cài đặt hệ thống → Mục đăng nhập."), .warning)
@@ -80,7 +101,10 @@ extension AppState {
                 : tr("Một tiến trình nền nhỏ vẫn theo dõi Thùng rác và pin, báo cho bạn kể cả khi đã thoát Vutidy.")
         }
         guard let st = healthMonitorStatus else { return tr("Đang khởi động…") }
-        return st.hasFullDiskAccess ? tr("Đang chạy nền.") : tr("Đang chạy nền, nhưng cần Full Disk Access để đo Thùng rác.")
+        guard st.hasFullDiskAccess else { return tr("Đang chạy nền, nhưng cần Full Disk Access để đo Thùng rác.") }
+        let time = st.updatedAt.formatted(date: .omitted, time: .shortened)
+        guard let bytes = st.trashBytes else { return trf("Đang chạy nền · cập nhật lúc %@", time) }
+        return trf("Đang chạy nền · cập nhật lúc %@ · Thùng rác %@", time, ByteFormat.string(bytes))
     }
     /// Hiện nút cấp quyền khi helper báo thiếu quyền, và cả khi chưa có trạng thái (chưa chạy / chưa báo) để người dùng luôn có đường đi.
     var healthMonitorNeedsFullDiskAccess: Bool { healthMonitorEnabled && healthMonitorStatus?.hasFullDiskAccess != true }

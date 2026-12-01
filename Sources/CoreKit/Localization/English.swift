@@ -226,6 +226,8 @@ enum English {
         "Theo dõi nền (HealthMonitor)": "Background monitor (HealthMonitor)",
         "Một tiến trình nền nhỏ vẫn theo dõi Thùng rác và pin, báo cho bạn kể cả khi đã thoát Vutidy.": "A small background process keeps watching the Trash and the battery and warns you even after you quit Vutidy.",
         "Đang chạy nền.": "Running in the background.",
+        "Đang chạy nền · cập nhật lúc %@": "Running in the background · updated %@",
+        "Đang chạy nền · cập nhật lúc %@ · Thùng rác %@": "Running in the background · updated %@ · Trash %@",
         "Đang chạy nền, nhưng cần Full Disk Access để đo Thùng rác.": "Running in the background, but it needs Full Disk Access to measure the Trash.",
         "Đang khởi động…": "Starting…",
         "Hãy cho phép Vutidy HealthMonitor trong Cài đặt hệ thống → Mục đăng nhập.": "Allow Vutidy HealthMonitor in System Settings → Login Items.",

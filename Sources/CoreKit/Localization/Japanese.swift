@@ -225,6 +225,8 @@ enum Japanese {
         "Theo dõi nền (HealthMonitor)": "バックグラウンド監視 (HealthMonitor)",
         "Một tiến trình nền nhỏ vẫn theo dõi Thùng rác và pin, báo cho bạn kể cả khi đã thoát Vutidy.": "小さなバックグラウンドプロセスがゴミ箱とバッテリーを監視し、Vutidyを終了していても通知します。",
         "Đang chạy nền.": "バックグラウンドで実行中です。",
+        "Đang chạy nền · cập nhật lúc %@": "バックグラウンドで実行中 · 更新 %@",
+        "Đang chạy nền · cập nhật lúc %@ · Thùng rác %@": "バックグラウンドで実行中 · 更新 %@ · ゴミ箱 %@",
         "Đang chạy nền, nhưng cần Full Disk Access để đo Thùng rác.": "バックグラウンドで実行中ですが、ゴミ箱を計測するにはフルディスクアクセスが必要です。",
         "Đang khởi động…": "起動中…",
         "Hãy cho phép Vutidy HealthMonitor trong Cài đặt hệ thống → Mục đăng nhập.": "システム設定 → ログイン項目で Vutidy HealthMonitor を許可してください。",
