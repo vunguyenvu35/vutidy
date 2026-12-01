@@ -10,7 +10,8 @@ import Modules
 /// - Bấm vào thông báo mở Vutidy đúng trang. Cài đặt (ngưỡng, bật/tắt, ngôn ngữ) đọc từ app chính.
 /// - Ghi trạng thái ra `~/Library/Application Support/Vutidy/healthmonitor.json` để Cài đặt của Vutidy hiển thị.
 ///
-/// Biến môi trường để kiểm thử: `VUTIDY_HM_FAKE_TRASH=<byte>` (bỏ qua đo thật), `VUTIDY_HM_IGNORE_MAIN=1` (báo cả khi app chính đang chạy).
+/// Biến môi trường để kiểm thử: `VUTIDY_HM_FAKE_TRASH=<byte>` (bỏ qua đo thật), `VUTIDY_HM_IGNORE_MAIN=1` (báo cả khi app chính đang chạy),
+/// `VUTIDY_HM_SELFTEST=1` (in trạng thái quyền thông báo ra stderr rồi gửi một thông báo thử).
 @MainActor
 final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
     private let sys = SystemMonitor()
@@ -31,12 +32,24 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         syncLanguage()
+        if env["VUTIDY_HM_SELFTEST"] != nil { selfTest() }
         heartbeat()
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in await self?.trashTick() } }
         Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.syncLanguage(); self?.heartbeat(); await self?.batteryTick() }
         }
         Task { @MainActor in try? await Task.sleep(nanoseconds: 3_000_000_000); await self.trashTick() }
+    }
+
+    /// Quyền thông báo hiện tại (notDetermined / denied / authorized…) và gửi một thông báo thử để thấy banner thật.
+    private func selfTest() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            let s = await UNUserNotificationCenter.current().notificationSettings()
+            let names = [0: "notDetermined", 1: "denied", 2: "authorized", 3: "provisional", 4: "ephemeral"]
+            FileHandle.standardError.write(Data("SELFTEST authorization=\(names[s.authorizationStatus.rawValue] ?? "?") alert=\(s.alertSetting.rawValue) banner-style=\(s.alertStyle.rawValue)\n".utf8))
+            post(title: "Vutidy HealthMonitor", body: tr("Thùng rác đang chiếm %@, nên dọn.").replacingOccurrences(of: "%@", with: "2,4 GB") + " (test)", page: "trash", id: "selftest")
+        }
     }
 
     private func syncLanguage() { L10n.adoptPreference(fromApp: HealthMonitorPolicy.mainBundleID) }
