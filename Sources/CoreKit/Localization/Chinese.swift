@@ -327,6 +327,7 @@ enum Chinese {
         "Mở Gỡ ứng dụng": "打开卸载应用",
         "Mở Space Lens": "打开 Space Lens",
         "Mở System Settings": "打开系统设置",
+        "Mở Finder và chọn sẵn app để kéo vào danh sách, hoặc bấm + rồi chọn nó.": "在访达中选中该应用，可拖入列表，或点击 + 后选择它。",
         "Mở Tối ưu": "打开优化",
         "Mở Vutidy": "打开 Vutidy",
         "Giải phóng bộ nhớ": "释放内存",

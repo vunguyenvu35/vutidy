@@ -326,6 +326,7 @@ enum English {
         "Mở Gỡ ứng dụng": "Open Uninstaller",
         "Mở Space Lens": "Open Space Lens",
         "Mở System Settings": "Open System Settings",
+        "Mở Finder và chọn sẵn app để kéo vào danh sách, hoặc bấm + rồi chọn nó.": "Opens Finder with the app selected so you can drag it into the list, or press + and pick it.",
         "Mở Tối ưu": "Open Optimization",
         "Mở Vutidy": "Open Vutidy",
         "Giải phóng bộ nhớ": "Free up memory",

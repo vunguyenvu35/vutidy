@@ -326,6 +326,7 @@ enum Japanese {
         "Mở Gỡ ứng dụng": "アンインストーラを開く",
         "Mở Space Lens": "Space Lens を開く",
         "Mở System Settings": "システム設定を開く",
+        "Mở Finder và chọn sẵn app để kéo vào danh sách, hoặc bấm + rồi chọn nó.": "Finderでアプリを選択した状態で開きます。リストにドラッグするか、+を押して選んでください。",
         "Mở Tối ưu": "最適化を開く",
         "Mở Vutidy": "Vutidy を開く",
         "Giải phóng bộ nhớ": "メモリを解放",

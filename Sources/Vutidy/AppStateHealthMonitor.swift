@@ -82,5 +82,6 @@ extension AppState {
         guard let st = healthMonitorStatus else { return tr("Đang khởi động…") }
         return st.hasFullDiskAccess ? tr("Đang chạy nền.") : tr("Đang chạy nền, nhưng cần Full Disk Access để đo Thùng rác.")
     }
-    var healthMonitorNeedsFullDiskAccess: Bool { healthMonitorEnabled && healthMonitorStatus?.hasFullDiskAccess == false }
+    /// Hiện nút cấp quyền khi helper báo thiếu quyền, và cả khi chưa có trạng thái (chưa chạy / chưa báo) để người dùng luôn có đường đi.
+    var healthMonitorNeedsFullDiskAccess: Bool { healthMonitorEnabled && healthMonitorStatus?.hasFullDiskAccess != true }
 }

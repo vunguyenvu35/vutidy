@@ -90,15 +90,21 @@ struct PermissionGuideView: View {
                 }
                 HStack(spacing: 8) {
                     VSpinner(size: 13, lineWidth: 2)
-                    Text(tr("Đang chờ bạn cấp quyền…")).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary).lineLimit(1).fixedSize()
-                    Spacer()
+                    Text(tr("Đang chờ bạn cấp quyền…")).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 8) {
+                    Button(tr("Hiện trong Finder")) { NSWorkspace.shared.activateFileViewerSelecting([targetURL]) }
+                        .buttonStyle(SecondaryButtonStyle()).controlSize(.small)
+                        .help(tr("Mở Finder và chọn sẵn app để kéo vào danh sách, hoặc bấm + rồi chọn nó."))
                     Button(tr("Mở System Settings")) { NSWorkspace.shared.open(PermissionGuide.fdaURL) }.buttonStyle(SecondaryButtonStyle()).controlSize(.small)
+                    Spacer(minLength: 0)
                     Button(tr("Đặt lại quyền")) { reset() }.buttonStyle(TextActionStyle(color: Theme.Text.secondary)).disabled(resetting)
                         .help(tr("Dùng khi Vutidy đã bật nhưng vẫn báo thiếu quyền, hoặc có nhiều dòng Vutidy trong danh sách."))
                 }
             }
         }
-        .padding(18).frame(width: 500)
+        .padding(18).frame(width: 500).fixedSize(horizontal: false, vertical: true)
         .background(Color(white: 0.11).opacity(0.97))
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
