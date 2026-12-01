@@ -665,47 +665,62 @@ private struct FooterGearLabel: View {
 
 /// Điều khiển băng chuyền "Gợi ý" bằng cách bám vào NSScrollView của ScrollView ngang phía trước nó:
 /// tự trượt chậm theo vòng lặp (dừng khi rê chuột vào hoặc bật Reduce Motion), kéo thả bằng chuột (con trỏ bàn tay mở/nắm),
-/// con lăn dọc cuộn ngang, và nút ‹ › (CarouselDriver.stepNotification) trượt mượt một thẻ.
+/// con lăn dọc cuộn ngang.
 private struct CarouselDriver: NSViewRepresentable {
-    static let stepNotification = Notification.Name("vutidy.carousel.step")
     /// Chu kỳ lặp (độ rộng một dãy thẻ); 0 = không lặp (ít thẻ, không cần cuộn).
     var period: CGFloat
     func makeNSView(context: Context) -> NSView { let v = DriverView(); v.period = period; return v }
     func updateNSView(_ nsView: NSView, context: Context) { (nsView as? DriverView)?.period = period }
 
+    /// Băng chuyền tự trượt, kéo được bằng chuột/trackpad.
+    ///
+    /// Tự trượt là MỘT animation Core Animation tuyến tính cho mỗi lượt (từ vị trí hiện tại tới hết một chu kỳ), áp lên layer của documentView:
+    /// render server nội suy dưới pixel theo từng nhịp quét màn hình nên chuyển động đều tuyệt đối và không phụ thuộc luồng chính. Cách cũ
+    /// (timer 60Hz dịch `NSClipView` từng 0,35pt) bị AppKit làm tròn về pixel nên thành chuỗi bước 0-1-1-0-1-1 pixel không đều → giật.
+    /// Khi người dùng đụng vào (rê chuột, kéo, cuộn, popover ẩn) thì "chốt" vị trí hiện tại vào vị trí cuộn thật rồi dừng animation; hết hold
+    /// thì lượt mới bắt đầu từ chỗ đó. Cuối mỗi lượt vị trí khớp đúng một chu kỳ nên quay về đầu không thấy mối nối (dãy thẻ được nhân đôi).
     final class DriverView: NSView {
         private var monitor: Any?
         private var timer: Timer?
-        private var observer: NSObjectProtocol?
         var period: CGFloat = 0
-        private var holdUntil = Date().addingTimeInterval(2)   // đứng yên một lúc ở hai đầu và lúc mới mở
-        private var stepTarget: CGFloat?
+        private var holdUntil = Date().addingTimeInterval(2)   // đứng yên một lúc lúc mới mở và sau mỗi lần người dùng đụng vào
         private var dragging = false, dragMoved = false, dragStartX: CGFloat = 0, dragStartScroll: CGFloat = 0
-        private let speed: CGFloat = 0.35      // pt mỗi khung hình (~21 pt/giây): chậm, đủ để liếc thấy thẻ khác
-        private let cardStep: CGFloat = 178    // chiều rộng thẻ + khoảng cách
+        /// 30pt/s = đúng 1 pixel thiết bị mỗi khung hình trên màn Retina 60Hz (0,5 pixel trên 120Hz). Chữ luôn nằm trên pixel nguyên nên luôn nét
+        /// và nhịp hoàn toàn đều; ở 21pt/s (0,7 pixel/khung hình) chữ luân phiên nằm nửa pixel rồi nguyên pixel, độ nét nhấp nháy theo nhịp
+        /// nên nhìn như rung dù vị trí rất đều.
+        private let speed: CGFloat = 30
+        private let animationKey = "vutidy.carousel.auto"
+        // Lượt tự trượt đang chạy
+        private var legRunning = false
+        private var legToken = 0                // vô hiệu hoá completion của lượt đã bị dừng
+        private var legClipX: CGFloat = 0, legLength: CGFloat = 0, legStart: CFTimeInterval = 0
 
         override func viewDidMoveToWindow() {
             teardown()
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] e in self?.handle(e) ?? e }
-            timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
-            observer = NotificationCenter.default.addObserver(forName: CarouselDriver.stepNotification, object: nil, queue: .main) { [weak self] n in
-                guard let self, let sv = self.scroll, let step = n.object as? Int else { return }
-                self.stepTarget = sv.contentView.bounds.origin.x + CGFloat(step) * self.cardStep
-                if self.period == 0 { self.stepTarget = max(0, min(self.maxX(sv), self.stepTarget!)) }
-                self.holdUntil = Date().addingTimeInterval(4)
-            }
+            // Chỉ để quyết định chạy/dừng và đổi con trỏ: không còn việc nào theo từng khung hình ở đây.
+            let t = Timer(timeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.tick() }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
         }
         private func teardown() {
+            if let sv = scroll { stopLeg(sv) }
             detachMask()
             if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
             timer?.invalidate(); timer = nil
-            if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
         }
         deinit { teardown() }
 
         // MARK: Tìm ScrollView ngang
+        private weak var cachedScroll: NSScrollView?
+        /// Tìm một lần rồi nhớ lại.
         private var scroll: NSScrollView? {
+            if let c = cachedScroll, c.window === window, c.superview != nil { return c }
+            cachedScroll = locateScroll()
+            return cachedScroll
+        }
+        private func locateScroll() -> NSScrollView? {
             var node: NSView? = superview
             while let v = node {
                 if let f = Self.find(in: v, probe: self) { return f }
@@ -744,11 +759,12 @@ private struct CarouselDriver: NSViewRepresentable {
             switch e.type {
             case .scrollWheel:
                 guard abs(e.scrollingDeltaY) > abs(e.scrollingDeltaX), inside(e) else { return e }
-                stepTarget = nil
+                stopLeg(sv)
+                holdUntil = Date().addingTimeInterval(3)
                 setX(sv.contentView.bounds.origin.x - e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1 : 8), sv)
                 return nil
             case .leftMouseDown:
-                if inside(e) { dragging = true; dragMoved = false; dragStartX = e.locationInWindow.x; dragStartScroll = sv.contentView.bounds.origin.x; stepTarget = nil }
+                if inside(e) { stopLeg(sv); dragging = true; dragMoved = false; dragStartX = e.locationInWindow.x; dragStartScroll = sv.contentView.bounds.origin.x }
                 return e
             case .leftMouseDragged:
                 guard dragging else { return e }
@@ -769,13 +785,63 @@ private struct CarouselDriver: NSViewRepresentable {
             }
         }
 
-        // MARK: Tự trượt
+        // MARK: Tự trượt (Core Animation)
+        /// Bắt đầu một lượt: trượt từ vị trí hiện tại tới đúng hết một chu kỳ.
+        private func startLeg(_ sv: NSScrollView) {
+            guard period > 0, !legRunning, let doc = sv.documentView else { return }
+            doc.wantsLayer = true
+            guard let layer = doc.layer else { return }
+            let x0 = sv.contentView.bounds.origin.x
+            let length = period - x0
+            guard length > 1 else { setX(0, sv); return }
+            legClipX = x0; legLength = length; legStart = CACurrentMediaTime()
+            legToken += 1
+            let token = legToken
+            let a = CABasicAnimation(keyPath: "transform.translation.x")
+            a.fromValue = 0; a.toValue = -length
+            a.duration = Double(length / speed)
+            a.timingFunction = CAMediaTimingFunction(name: .linear)
+            a.fillMode = .forwards; a.isRemovedOnCompletion = false
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self] in self?.legEnded(token) }
+            layer.add(a, forKey: animationKey)
+            CATransaction.commit()
+            legRunning = true
+            setMask(moving: true)
+        }
+
+        /// Hết lượt: chốt vị trí cuối (= đúng một chu kỳ, tức vị trí 0) rồi bắt đầu lượt mới.
+        private func legEnded(_ token: Int) {
+            guard token == legToken, legRunning, let sv = scroll else { return }
+            commitLeg(sv, travelled: legLength)
+            startLeg(sv)
+        }
+
+        /// Dừng lượt đang chạy tại vị trí hiện tại (người dùng đụng vào, hoặc popover ẩn).
+        private func stopLeg(_ sv: NSScrollView) {
+            guard legRunning else { return }
+            legToken += 1   // completion của lượt này không còn hiệu lực
+            commitLeg(sv, travelled: min(legLength, max(0, CGFloat(CACurrentMediaTime() - legStart) * speed)))
+            setMask(moving: false)
+        }
+
+        /// Gỡ animation và dời vị trí cuộn thật đi đúng quãng đã trượt: cùng một lần commit nên không có khung hình nào lệch.
+        private func commitLeg(_ sv: NSScrollView, travelled: CGFloat) {
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            sv.documentView?.layer?.removeAnimation(forKey: animationKey)
+            let scale = window?.backingScaleFactor ?? 2
+            setX(((legClipX + travelled) * scale).rounded() / scale, sv)   // về pixel nguyên: lượt sau bắt đầu trên pixel nguyên
+            CATransaction.commit()
+            legRunning = false
+        }
+
         // MARK: Mép mờ
-        // Hai mép băng chuyền mờ dần để thẻ trượt tới sát viền popover thì tan đi thay vì bị cắt thẳng. Mép trái rộng ra (tới ~30pt) khi thẻ đang
-        // trượt qua; khi một thẻ nằm thẳng hàng ở vị trí nghỉ (x = lề 14pt) thì co về đúng 14pt để thẻ đứng yên không bị mờ mất cạnh.
-        // Làm ở tầng AppKit (CAGradientLayer làm mặt nạ, cập nhật theo vị trí cuộn) để không bắt SwiftUI vẽ lại cả popover mỗi khung hình.
+        // Hai mép băng chuyền mờ dần để thẻ trượt tới sát viền popover thì tan đi thay vì bị cắt thẳng. Mép trái rộng (30pt) khi đang tự trượt;
+        // lúc đứng yên co về đúng 14pt (bằng lề) để thẻ đang nằm thẳng hàng không bị mờ mất cạnh. Đổi qua lại bằng animation 0,5 giây.
         private let fadeLayer = CAGradientLayer()
         private var maskedScroll: NSScrollView?
+        private var maskMoving = false
+        private var lastMaskWidth: CGFloat = -1
         private var boundsObserver: NSObjectProtocol?
 
         private func attachMask(_ sv: NSScrollView) {
@@ -784,47 +850,48 @@ private struct CarouselDriver: NSViewRepresentable {
             sv.wantsLayer = true
             sv.layer?.mask = fadeLayer
             fadeLayer.startPoint = CGPoint(x: 0, y: 0.5); fadeLayer.endPoint = CGPoint(x: 1, y: 0.5)
-            sv.contentView.postsBoundsChangedNotifications = true
-            boundsObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: sv.contentView, queue: .main) { [weak self, weak sv] _ in
-                if let self, let sv { self.updateMask(sv) }
+            fadeLayer.colors = [0, 0.18, 0.6, 1, 1, 0.6, 0.18, 0].map { NSColor.black.withAlphaComponent($0).cgColor }
+            // Khung của mặt nạ theo kích thước scroll view (đổi cỡ popover thì dựng lại).
+            sv.postsFrameChangedNotifications = true
+            boundsObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: sv, queue: .main) { [weak self, weak sv] _ in
+                if let self, let sv { self.layoutMask(sv, animated: false) }
             }
             maskedScroll = sv
-            updateMask(sv)
+            lastMaskWidth = -1
+            layoutMask(sv, animated: false)
         }
         private func detachMask() {
             if let o = boundsObserver { NotificationCenter.default.removeObserver(o); boundsObserver = nil }
             maskedScroll?.layer?.mask = nil; maskedScroll = nil
         }
-        private func updateMask(_ sv: NSScrollView) {
+        private func setMask(moving: Bool) {
+            guard maskMoving != moving else { return }
+            maskMoving = moving
+            if let sv = maskedScroll { layoutMask(sv, animated: true) }
+        }
+        private func layoutMask(_ sv: NSScrollView, animated: Bool) {
             let w = sv.bounds.width
             guard w > 60 else { return }
-            let o = sv.contentView.bounds.origin.x
-            let m = o.truncatingRemainder(dividingBy: cardStep)
-            let k = min(min(m, cardStep - m), 24) / 24                 // 0 khi thẻ thẳng hàng ở vị trí nghỉ, 1 khi đang trượt giữa hai thẻ
-            let left = 14 + 16 * (k * k * (3 - 2 * k)), right: CGFloat = 28
-            CATransaction.begin(); CATransaction.setDisableActions(true)
+            let left: CGFloat = maskMoving ? 30 : 14, right: CGFloat = 28
+            CATransaction.begin()
+            if animated { CATransaction.setAnimationDuration(0.5); CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut)) }
+            else { CATransaction.setDisableActions(true) }
             fadeLayer.frame = CGRect(origin: .zero, size: sv.bounds.size)
-            fadeLayer.colors = [0, 0.18, 0.6, 1, 1, 0.6, 0.18, 0].map { NSColor.black.withAlphaComponent($0).cgColor }
             fadeLayer.locations = [0, left * 0.35 / w, left * 0.7 / w, left / w, 1 - right / w, 1 - right * 0.7 / w, 1 - right * 0.35 / w, 1].map { NSNumber(value: Double($0)) }
             CATransaction.commit()
+            lastMaskWidth = w
         }
 
+        // MARK: Quyết định chạy/dừng (20 lần/giây, không việc nào theo từng khung hình)
         private func tick() {
             guard let sv = scroll else { return }
             if maskedScroll !== sv { attachMask(sv) }
-            let m = maxX(sv)
-            guard m > 0, window?.isVisible == true else { return }
-            let x = sv.contentView.bounds.origin.x
-            let hovering = mouseInside
-            if hovering, !dragging, NSCursor.current != .pointingHand { NSCursor.openHand.set() }
-            if let t = stepTarget {
-                if abs(t - x) < 0.5 { setX(t, sv); stepTarget = nil; return }
-                let raw = x + (t - x) * 0.18
-                stepTarget = t - (raw - setX(raw, sv))   // nếu vừa quấn vòng thì dời đích theo
-                return
-            }
-            if hovering || dragging || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Date() < holdUntil { return }
-            setX(x + speed, sv)
+            let visible = window?.isVisible == true
+            let hovering = visible && mouseInside
+            if hovering, !dragging, maxX(sv) > 0, NSCursor.current != .pointingHand { NSCursor.openHand.set() }
+            let shouldRun = visible && maxX(sv) > 0 && period > 0 && !hovering && !dragging
+                && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && Date() >= holdUntil
+            if shouldRun { startLeg(sv) } else { stopLeg(sv) }
         }
     }
 }
