@@ -685,7 +685,10 @@ private struct CarouselDriver: NSViewRepresentable {
         var period: CGFloat = 0
         private var holdUntil = Date().addingTimeInterval(2)   // đứng yên một lúc lúc mới mở và sau mỗi lần người dùng đụng vào
         private var dragging = false, dragMoved = false, dragStartX: CGFloat = 0, dragStartScroll: CGFloat = 0
-        private let speed: CGFloat = 21        // pt mỗi giây: chậm, đủ để liếc thấy thẻ khác
+        /// 30pt/s = đúng 1 pixel thiết bị mỗi khung hình trên màn Retina 60Hz (0,5 pixel trên 120Hz). Chữ luôn nằm trên pixel nguyên nên luôn nét
+        /// và nhịp hoàn toàn đều; ở 21pt/s (0,7 pixel/khung hình) chữ luân phiên nằm nửa pixel rồi nguyên pixel, độ nét nhấp nháy theo nhịp
+        /// nên nhìn như rung dù vị trí rất đều.
+        private let speed: CGFloat = 30
         private let animationKey = "vutidy.carousel.auto"
         // Lượt tự trượt đang chạy
         private var legRunning = false
@@ -826,7 +829,8 @@ private struct CarouselDriver: NSViewRepresentable {
         private func commitLeg(_ sv: NSScrollView, travelled: CGFloat) {
             CATransaction.begin(); CATransaction.setDisableActions(true)
             sv.documentView?.layer?.removeAnimation(forKey: animationKey)
-            setX(legClipX + travelled, sv)
+            let scale = window?.backingScaleFactor ?? 2
+            setX(((legClipX + travelled) * scale).rounded() / scale, sv)   // về pixel nguyên: lượt sau bắt đầu trên pixel nguyên
             CATransaction.commit()
             legRunning = false
         }
