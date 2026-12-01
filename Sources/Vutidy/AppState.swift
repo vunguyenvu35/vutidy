@@ -400,6 +400,39 @@ final class AppState: ObservableObject {
             Task { @MainActor in self?.pollSystem() }
         }
         pollSystem()
+        startBackgroundJunkScan()
+    }
+
+    // MARK: Quét nền định kỳ
+
+    private static let bgScanInterval: TimeInterval = 6 * 3600
+    private var bgScanTimer: Timer?
+
+    /// Quét âm thầm rác hệ thống + AI mỗi 6 giờ (lần đầu ~30 giây sau khi mở app, nếu lần quét gần nhất đã cũ) để thẻ "Dọn tới X rác"
+    /// tự hiện mà không cần người dùng quét tay. Không đụng tới trạng thái "đang quét" của giao diện và không bao giờ tự xóa gì.
+    func startBackgroundJunkScan() {
+        bgScanTimer?.invalidate()
+        bgScanTimer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.backgroundJunkScanIfDue() }
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 30 * 1_000_000_000)
+            await self?.backgroundJunkScanIfDue()
+        }
+    }
+
+    func backgroundJunkScanIfDue() async {
+        guard !smartScanning else { return }
+        let key = "lastBackgroundJunkScan"
+        if let last = UserDefaults.standard.object(forKey: key) as? Date, Date().timeIntervalSince(last) < Self.bgScanInterval { return }
+        for id in ["system-junk", "ai"] {
+            guard !scanning.contains(id) else { continue }
+            let items = (try? await module(for: id).scan(progress: { _ in })) ?? []
+            results[id] = items.sorted { $0.allocatedSize > $1.allocatedSize }
+            lastChecked[id] = Date()
+        }
+        UserDefaults.standard.set(Date(), forKey: key)
+        pollSystem()
     }
 
     /// Bỏ cảnh báo real-time của file đã bị xoá/di chuyển (người dùng tự dọn ngoài app), các cảnh báo trùng đường dẫn,
@@ -429,6 +462,7 @@ final class AppState: ObservableObject {
         var ctx = SystemContext(disk: s.disk, battery: s.battery)
         ctx.memory = s.memory
         ctx.devJunkSafeBytes = (results["dev-junk"] ?? []).filter { $0.safety == .safe }.reduce(0) { $0 + $1.allocatedSize }
+        ctx.junkSafeBytes = ["system-junk", "ai"].flatMap { results[$0] ?? [] }.filter { $0.safety == .safe }.reduce(0) { $0 + $1.allocatedSize }
         ctx.loginItems = smart?.launchItems.filter { $0.scope == .userAgent }.count ?? 0
         ctx.lastDeepScan = lastDeepScan
         ctx.trashBytes = trashBytes

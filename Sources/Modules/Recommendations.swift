@@ -22,6 +22,8 @@ public struct SystemContext: Sendable {
     public var battery: BatteryInfo?
     public var memory: MemoryInfo?
     public var devJunkSafeBytes: Int64 = 0
+    /// Rác hệ thống + AI an toàn để dọn (từ kết quả quét gần nhất; 0 = chưa quét).
+    public var junkSafeBytes: Int64 = 0
     public var outdatedApps: Int = 0
     /// Dung lượng Thùng rác (0 = chưa đo được, ví dụ thiếu Full Disk Access).
     public var trashBytes: Int64 = 0
@@ -40,6 +42,7 @@ public struct RecommendationThresholds: Codable, Sendable {
     public var diskFreeFraction: Double = 0.10
     public var deepScanDays: Int = 7
     public var devJunkBytes: Int64 = 5_000_000_000
+    public var junkBytes: Int64 = 1_000_000_000
     public var trashBytes: Int64 = 2_000_000_000
     public var loginItems: Int = 15
     public var batteryHealth: Double = 0.80
@@ -90,6 +93,10 @@ public struct DefaultRecommendations: RecommendationProvider {
         if c.trashBytes > t.trashBytes {
             r.append(.init(id: "trash-full", priority: 88, icon: "trash", title: trf("Thùng rác đang chiếm %@, nên dọn.", "\(ByteFormat.string(c.trashBytes))"),
                            actionTitle: tr("Dọn thùng rác"), action: .openTrash, severity: Double(c.trashBytes)))
+        }
+        if c.junkSafeBytes > t.junkBytes {
+            r.append(.init(id: "junk", priority: 82, icon: "sparkles", title: trf("Dọn tới %@ rác", "\(ByteFormat.string(c.junkSafeBytes))"),
+                           actionTitle: tr("Dọn"), action: .openCleanup, severity: Double(c.junkSafeBytes)))
         }
         if c.devJunkSafeBytes > t.devJunkBytes {
             r.append(.init(id: "dev-junk", priority: 80, icon: "hammer", title: trf("Dev Junk có thể dọn: %@.", "\(ByteFormat.string(c.devJunkSafeBytes))"),
