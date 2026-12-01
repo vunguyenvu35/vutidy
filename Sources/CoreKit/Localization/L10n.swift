@@ -27,7 +27,7 @@ public enum Language: String, CaseIterable, Sendable, Identifiable {
 /// Đa ngôn ngữ nhẹ: khóa là câu tiếng Việt gốc; `vi` trả về chính khóa,
 /// các ngôn ngữ khác tra bảng, thiếu thì rơi về English rồi về khóa.
 public enum L10n {
-    static let defaultsKey = "vutidy.language"
+    public static let defaultsKey = "vutidy.language"
     private static let lock = NSLock()
     private static var _override: Language?
 
@@ -45,6 +45,13 @@ public enum L10n {
             lock.lock(); _override = newValue; lock.unlock()
             UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey)
         }
+    }
+
+    /// HealthMonitor là app riêng (UserDefaults riêng) nên lấy ngôn ngữ người dùng đã chọn trong app chính qua CFPreferences.
+    public static func adoptPreference(fromApp appID: String) {
+        guard let raw = CFPreferencesCopyAppValue(defaultsKey as CFString, appID as CFString) as? String,
+              let l = Language(rawValue: raw) else { return }
+        lock.lock(); _override = l; lock.unlock()
     }
 
     /// Ngôn ngữ thực tế đang dùng (đã resolve `.system`).

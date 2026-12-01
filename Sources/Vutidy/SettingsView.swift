@@ -233,6 +233,17 @@ struct SettingsOverlay: View {
                     SwitchRow(isOn: Binding(get: { state.launchAtLogin }, set: { state.setLaunchAtLogin($0) }), label: tr("Khởi động cùng macOS"))
                         .disabled(!state.canLaunchAtLogin)
                 }
+                SettingRow(title: tr("Theo dõi nền (HealthMonitor)"), desc: state.healthMonitorDescription) {
+                    HStack(spacing: 10) {
+                        if state.healthMonitorNeedsFullDiskAccess {
+                            Button { PermissionGuide.shared.show(state: state, target: .helper) } label: { Label(tr("Cấp quyền…"), systemImage: "lock.open") }
+                                .buttonStyle(SecondaryButtonStyle()).controlSize(.small)
+                        }
+                        SwitchRow(isOn: Binding(get: { state.healthMonitorEnabled }, set: { state.setHealthMonitor($0) }), label: tr("Theo dõi nền (HealthMonitor)"))
+                            .disabled(!state.canUseHealthMonitor)
+                    }
+                    .task { while !Task.isCancelled { state.refreshHealthMonitor(); try? await Task.sleep(nanoseconds: 3_000_000_000) } }
+                }
                 SettingRow(title: tr("Xác nhận trước khi dọn"), desc: tr("Hỏi lại một lần trước khi dọn các mục đã chọn.")) {
                     SwitchRow(isOn: $state.confirmBeforeClean, label: tr("Xác nhận trước khi dọn"))
                 }

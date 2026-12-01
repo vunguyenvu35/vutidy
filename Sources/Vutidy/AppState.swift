@@ -226,6 +226,12 @@ final class AppState: ObservableObject {
     /// Do PopoverView gán (cần `openWindow` của SwiftUI) để mở lại cửa sổ chính khi app đang ẩn ở menu bar.
     var openMainWindow: (() -> Void)?
     @Published var hasFDA = true
+    /// Hướng dẫn Full Disk Access đang dành cho app chính hay cho HealthMonitor.
+    @Published var fdaGuideTarget: PermissionGuide.Target = .app
+    /// HealthMonitor (tiến trình nền): đã đăng ký Login Item chưa, có cần người dùng duyệt không, và trạng thái helper tự báo về.
+    @Published var healthMonitorEnabled = false
+    @Published var healthMonitorNeedsApproval = false
+    @Published var healthMonitorStatus: HealthMonitorStatus?
     /// Thẻ hướng dẫn cấp Full Disk Access (hiện ngay trong cửa sổ chính).
     @Published var fdaGuideOpen = false
     /// Thùng rác của user không đọc được (thiếu Full Disk Access) → không hiển thị số 0 gây hiểu nhầm.
@@ -352,6 +358,26 @@ final class AppState: ObservableObject {
         }
         // Dùng cho kiểm thử/chụp màn hình: VUTIDY_PAGE=<trang>, VUTIDY_OPEN=palette|settings|shortcuts|support
         if let p = ProcessInfo.processInfo.environment["VUTIDY_PAGE"], let page = Page(rawValue: p) { section = page }
+        // HealthMonitor mở Vutidy đúng trang khi bấm vào thông báo: lúc chưa chạy thì qua tham số `--page <trang>`, đang chạy thì qua thông báo phân tán.
+        if let i = CommandLine.arguments.firstIndex(of: "--page"), i + 1 < CommandLine.arguments.count, let page = Page(rawValue: CommandLine.arguments[i + 1]) { section = page }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name(HealthMonitorPolicy.openPageNotification), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard let self, let raw = n.object as? String, let page = Page(rawValue: raw) else { return }
+                self.section = page; self.showMainWindow()
+            }
+        }
+        refreshHealthMonitor()
+        // Kiểm thử không cần bấm chuột: VUTIDY_HEALTHMONITOR=on|off|status đăng ký/gỡ/xem HealthMonitor rồi in kết quả ra stderr.
+        if let hm = ProcessInfo.processInfo.environment["VUTIDY_HEALTHMONITOR"] {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                if hm == "on" || hm == "off" { self.setHealthMonitor(hm == "on") }
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                self.refreshHealthMonitor()
+                let line = "HEALTHMONITOR service=\(Self.healthMonitorService.status.rawValue) enabled=\(self.healthMonitorEnabled) approval=\(self.healthMonitorNeedsApproval) running=\(self.healthMonitorRunning.count) status=\(String(describing: self.healthMonitorStatus)) desc=\(self.healthMonitorDescription)\n"
+                FileHandle.standardError.write(Data(line.utf8))
+            }
+        }
         switch ProcessInfo.processInfo.environment["VUTIDY_OPEN"] {
         case "palette": paletteOpen = true
         case "confirm": confirmRequest = ConfirmRequest(title: "Clean 5,9 MB?", message: "This action cannot be undone.", confirmTitle: "Delete permanently", destructive: true, symbol: "v.trash", action: {})
@@ -440,21 +466,7 @@ final class AppState: ObservableObject {
 
     /// Thử mở các file chỉ Full Disk Access mới đọc được. `true` = đã cấp, `false` = bị từ chối (EPERM/EACCES),
     /// `nil` = không kết luận được (file không tồn tại) — tránh báo thiếu quyền chỉ vì máy không có thư mục Safari.
-    nonisolated static func probeFullDiskAccess() -> Bool? {
-        let home = NSHomeDirectory()
-        let candidates = [
-            home + "/Library/Application Support/com.apple.TCC/TCC.db",
-            "/Library/Application Support/com.apple.TCC/TCC.db",
-            home + "/Library/Safari/History.db",
-            home + "/Library/Mail",
-        ]
-        for p in candidates {
-            let fd = open(p, O_RDONLY)
-            if fd >= 0 { close(fd); return true }
-            if errno == EPERM || errno == EACCES { return false }
-        }
-        return nil
-    }
+    nonisolated static func probeFullDiskAccess() -> Bool? { FullDiskAccess.probe() }
 
     func runMalwareCheck() async {
         guard !malwareScanning else { return }

@@ -376,6 +376,22 @@ Evaluate periodically (30 minutes by default) and after each scan, using cached 
 
 **Speed Test.** `networkQuality -c` (macOS 12+), parse the JSON for download, upload and responsiveness (RPM). Run in the agent with progress, keep the last 20 results, never run automatically (bandwidth).
 
+### 7.17 HealthMonitor (background helper)
+
+A second, windowless app (`Sources/VutidyHealthMonitor`, bundle ID `com.vutidy.app.healthmonitor`, `LSUIElement`) packaged at `Vutidy.app/Contents/Library/LoginItems/Vutidy HealthMonitor.app` and registered with `SMAppService.loginItem`. It keeps watching after the main app quits, the same idea as CleanMyMac's HealthMonitor.
+
+| Item | How |
+| --- | --- |
+| Trash | `TrashWatch` (Modules): cheap signature (item count + mtime) every 5 s, full measure only when it changes or every 2 min; notify over the limit (2 GB, `trashAlertBytes` override) and again each time it grows |
+| Battery | `BatteryDrain`: same rules as the app, at most one notification every 2 hours per discharge |
+| No double warnings | Silent while the main app runs (`NSRunningApplication`); the "already notified" mark used is the larger of the helper's and the main app's (read with `CFPreferences`) |
+| Settings | Read from the main app's defaults domain (limit, on/off switches, language) |
+| Click on a notification | Opens Vutidy on the right page: `--page <page>` if it is not running, a `DistributedNotificationCenter` message if it is |
+| State for the UI | Heartbeat every 30 s to `~/Library/Application Support/Vutidy/healthmonitor.json` (pid, Full Disk Access, last Trash size); Settings reads it |
+| Permissions | A separate app, so macOS asks separately for notifications and for **Full Disk Access**; the helper relaunches itself when it sees the access appear |
+
+The rules live in `Modules/HealthMonitorCore.swift` and are shared with the main app, so both always decide the same way (`HealthMonitorTests`).
+
 ## 8. Permissions and distribution
 
 | Item | How |

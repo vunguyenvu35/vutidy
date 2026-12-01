@@ -6,6 +6,11 @@ import CoreKit
 public enum BatteryDrain {
     public struct Consumer: Sendable, Hashable { public let name: String; public let cpu: Double }
 
+    /// Báo tối đa một lần mỗi 2 giờ cho mỗi lần rút sạc (khóa UserDefaults lưu lần báo gần nhất).
+    public static let cooldown: TimeInterval = 2 * 3600
+    public static let notifiedKey = "batteryDrainNotifiedAt", enabledKey = "notifyBatteryDrain"
+    public static func cooldownPassed(since last: Date?, now: Date = Date()) -> Bool { last.map { now.timeIntervalSince($0) >= cooldown } ?? true }
+
     /// Ngưỡng: còn ≤ 45 phút và app nặng nhất ≥ 25% một nhân.
     public static let maxMinutes = 45
     public static let minCPU = 25.0

@@ -41,6 +41,7 @@ Changes apply **immediately**; there is no Save button.
 | **Reduce motion** | Turns animations and transitions off. |
 | **Confirm before cleaning** | On by default. Turn it off to run *Clean* without the confirmation dialog (preview and the safety layer still apply). |
 | **Default clean mode** | Quarantine, Trash or Preview only: what the mode menu starts on. |
+| **Background monitor (HealthMonitor)** | Off by default. Starts a small background app, *Vutidy HealthMonitor*, that runs when you log in and keeps watching the Trash and the battery even after you quit Vutidy. It sends a macOS notification when the Trash goes over 2 GB or the battery drains fast because of a busy app; click the notification to open Vutidy on the right page. While Vutidy itself is running, HealthMonitor stays silent so you are never warned twice. It is a separate app, so macOS asks twice: to allow its notifications, and (to measure the Trash) to give *Vutidy HealthMonitor* its own **Full Disk Access**. The **Grant access…** button next to the switch walks you through it. Turning the switch off stops it. |
 | **Start real-time monitor at launch** | Turns the [real-time monitor](04-protection.md#real-time-monitor) on when Vutidy opens. |
 
 ## Cleaning
