@@ -11,6 +11,7 @@ cat <<'MSG'
 Nếu banner Full Disk Access vẫn còn:
   1. System Settings → Privacy & Security → Full Disk Access
   2. Xóa mục Vutidy cũ bằng nút "−", rồi thêm lại dist/Vutidy.app bằng nút "+"
-     (mỗi lần build lại, chữ ký ad-hoc đổi nên macOS coi là app mới)
+     (bản debug giờ ký theo bundle ID nên quyền giữ qua các lần build; chỉ cần cấp lại một lần sau khi đổi sang cách ký này,
+      hoặc khi build release/ký ad-hoc thường, vì khi đó chữ ký đổi theo từng bản build)
   3. Bấm "Khởi động lại Vutidy" trên banner
 MSG

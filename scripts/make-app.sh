@@ -78,7 +78,14 @@ P
 # Ký bằng chứng chỉ cố định (CODESIGN_IDENTITY) để quyền được giữ qua các lần build; chứng chỉ thật cần hardened runtime
 # + timestamp để có thể notarize.
 IDENTITY="${CODESIGN_IDENTITY:--}"
-if [[ "$IDENTITY" == "-" ]]; then
+if [[ "$IDENTITY" == "-" && "$CONFIG" == "debug" ]]; then
+  # Chỉ cho bản DEV (CONFIG=debug, ký ad-hoc): mặc định yêu cầu định danh của ad-hoc là cdhash, đổi theo từng bản build nên macOS coi mỗi lần build
+  # là một app mới và thu hồi Full Disk Access. Đặt yêu cầu theo bundle ID để quyền đã cấp vẫn khớp sau khi build lại. KHÔNG dùng cho bản phát hành
+  # (kể cả ad-hoc): mọi file mang cùng bundle ID đều thỏa yêu cầu này. Bản release ký bằng Developer ID (CODESIGN_IDENTITY) hoặc ad-hoc thường.
+  # Ký từ trong ra ngoài (helper trước, app sau) vì mỗi bundle có yêu cầu riêng, nên không dùng --deep.
+  codesign --force --sign - -r="designated => identifier \"com.vutidy.app.healthmonitor\"" "$HM"
+  codesign --force --sign - -r="designated => identifier \"com.vutidy.app\"" "$APP"
+elif [[ "$IDENTITY" == "-" ]]; then
   codesign --force --deep --sign - "$APP"
 else
   codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$APP"
