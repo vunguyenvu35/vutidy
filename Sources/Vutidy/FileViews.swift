@@ -71,15 +71,41 @@ extension AppState {
 
 struct LargeFilesView: View {
     @EnvironmentObject var state: AppState
-    @ViewState private var items: [ScanItem] = []
-    @ViewState private var minMB = 100.0
-    @ViewState private var days = 0
-    @ViewState private var kind: FileKind = .all
-    @ViewState private var root = NSHomeDirectory()
-    @ViewState private var busy = false
-    @ViewState private var scanned = false
+    @KeptState("large.items") private var items: [ScanItem] = []
+    @KeptState("large.minMB") private var minMB = 100.0
+    @KeptState("large.days") private var days = 0
+    @KeptState("large.kind") private var kind: FileKind = .all
+    @KeptState("large.root") private var root = NSHomeDirectory()
+    @KeptState("large.busy") private var busy = false
+    @KeptState("large.scanned") private var scanned = false
+
+    /// Bộ lọc ở màn đầu: nhãn nằm trên ô chọn, ba cột đều nhau — không bị bóp thành chữ xuống dòng trong cột hẹp.
+    func filterColumn<C: View>(_ label: String, @ViewBuilder _ control: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            control()
+        }.frame(width: 136, alignment: .leading)
+    }
+
+    var filters: some View {
+        HStack(alignment: .top, spacing: 12) {
+            filterColumn(tr("Loại")) { VSelect(selection: $kind, options: FileKind.allCases.map { ($0, $0.title) }, width: 136) }
+            filterColumn(tr("Lớn hơn")) { VSelect(selection: $minMB, options: [(50.0, "50 MB"), (100.0, "100 MB"), (500.0, "500 MB"), (1000.0, "1 GB")], width: 136) }
+            filterColumn(tr("Chưa mở")) { VSelect(selection: $days, options: [(0, tr("Bất kỳ")), (30, tr("30 ngày")), (90, tr("90 ngày")), (365, tr("1 năm"))], width: 136) }
+        }
+    }
 
     var body: some View {
+        if !scanned && !busy {
+            ScanIntro(page: .largeFiles, title: tr("File lớn & cũ"),
+                      subtitle: tr("Tìm và xóa các file, thư mục lớn mà bạn đã nhiều tháng không mở."),
+                      features: [("eyeglasses", tr("Tìm nghĩa địa file"), tr("Giúp bạn dễ dàng nhận ra những mục bị lãng quên để quyết định có bỏ đi không.")),
+                                 ("slider.horizontal.3", tr("Lọc nhanh gọn"), tr("Có sẵn bộ lọc đơn giản để xem lại và xóa các file không cần thiết thật nhanh."))],
+                      root: $root, onScan: { run() }) { filters }
+        } else { results }
+    }
+
+    var results: some View {
         VStack(alignment: .leading, spacing: 18) {
             PageHeader(caption: tr("Lọc theo dung lượng, độ cũ, loại file"), title: tr("File lớn & cũ"),
                        trailing: AnyView(Button(busy ? tr("Đang quét…") : tr("Quét")) { run() }.buttonStyle(PrimaryButtonStyle()).disabled(busy)))
@@ -116,14 +142,24 @@ struct LargeFilesView: View {
 
 struct DuplicatesView: View {
     @EnvironmentObject var state: AppState
-    @ViewState private var groups: [DuplicateGroup] = []
-    @ViewState private var items: [ScanItem] = []
-    @ViewState private var busy = false
-    @ViewState private var scanned = false
-    @ViewState private var status = ""
-    @ViewState private var root = NSHomeDirectory() + "/Downloads"
+    @KeptState("dup.groups") private var groups: [DuplicateGroup] = []
+    @KeptState("dup.items") private var items: [ScanItem] = []
+    @KeptState("dup.busy") private var busy = false
+    @KeptState("dup.scanned") private var scanned = false
+    @KeptState("dup.status") private var status = ""
+    @KeptState("dup.root") private var root = NSHomeDirectory() + "/Downloads"
 
     var body: some View {
+        if !scanned && !busy {
+            ScanIntro(page: .duplicates, title: tr("File trùng lặp"),
+                      subtitle: tr("Tìm và xóa các file trùng lặp đang chiếm dung lượng vô ích."),
+                      features: [("doc.on.doc", tr("So khớp thông minh"), tr("So sánh theo dung lượng rồi nội dung (SHA-256), không chỉ dựa vào tên file.")),
+                                 ("checkmark.shield", tr("Luôn giữ lại một bản"), tr("Mỗi nhóm giữ bản đầu tiên; các bản còn lại được liệt kê để bạn xem lại trước khi xóa."))],
+                      root: $root, onScan: { run() })
+        } else { results }
+    }
+
+    var results: some View {
         VStack(alignment: .leading, spacing: 18) {
             PageHeader(caption: tr("size → hash 8KB đầu/cuối → hash toàn bộ (SHA-256)"),
                        title: groups.isEmpty ? tr("File trùng lặp") : trf("Lãng phí %@", "\(ByteFormat.string(groups.reduce(0) { $0 + $1.wasted }))"),
@@ -153,9 +189,9 @@ struct DuplicatesView: View {
 }
 
 struct CloudView: View {
-    @ViewState private var items: [ScanItem] = []
-    @ViewState private var busy = false
-    @ViewState private var scanned = false
+    @KeptState("cloud.items") private var items: [ScanItem] = []
+    @KeptState("cloud.busy") private var busy = false
+    @KeptState("cloud.scanned") private var scanned = false
     @EnvironmentObject var state: AppState
 
     var body: some View {

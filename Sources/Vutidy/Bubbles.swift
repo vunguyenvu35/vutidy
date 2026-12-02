@@ -139,8 +139,14 @@ struct BubbleChart: View {
     let nodes: [DirNode]
     @Binding var selection: DirNode?
     var onOpen: (DirNode) -> Void
-    @ViewState private var hovered: String?
+    /// Hover chia sẻ với danh sách bên cạnh (chế độ Chia đôi); nil = chỉ hover nội bộ.
+    var linkedHover: Binding<String?>? = nil
+    @ViewState private var localHover: String?
     @ViewState private var cache = BubbleCache()
+    private var hovered: String? {
+        get { linkedHover?.wrappedValue ?? localHover }
+        nonmutating set { if let l = linkedHover { l.wrappedValue = newValue } else { localHover = newValue } }
+    }
 
     var body: some View {
         GeometryReader { g in

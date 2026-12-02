@@ -60,18 +60,21 @@ enum SpaceScopes {
 
 struct SpaceLensView: View {
     @EnvironmentObject var state: AppState
-    @ViewState private var scanRoot: URL?
-    @ViewState private var path: [URL] = []
-    @ViewState private var cache: [String: DirNode] = [:]
-    @ViewState private var current: DirNode?
-    @ViewState private var scanning = false
-    @ViewState private var scanTitle = ""
-    @ViewState private var live = ScanSnapshot()
-    @ViewState private var scanTask: Task<Void, Never>?
-    @ViewState private var selection: DirNode?
-    @ViewState private var checked: Set<String> = []
-    @ViewState private var anchor: String?
-    @ViewState private var style = 0
+    @KeptState("space.scanRoot") private var scanRoot: URL? = nil
+    @KeptState("space.path") private var path: [URL] = []
+    @KeptState("space.cache") private var cache: [String: DirNode] = [:]
+    @KeptState("space.current") private var current: DirNode? = nil
+    @KeptState("space.scanning") private var scanning = false
+    @KeptState("space.scanTitle") private var scanTitle = ""
+    @KeptState("space.live") private var live = ScanSnapshot()
+    @KeptState("space.scanTask") private var scanTask: Task<Void, Never>? = nil
+    @KeptState("space.selection") private var selection: DirNode? = nil
+    @KeptState("space.checked") private var checked: Set<String> = []
+    @KeptState("space.anchor") private var anchor: String? = nil
+    @KeptState("space.style") private var style = 3   // 3 = Chia đôi (danh sách + bong bóng)
+    @ViewState private var hoverID: String?
+    @KeptState("space.revision") private var revision = 0   // tăng khi sửa cây tại chỗ (DirNode là class nên SwiftUI không tự thấy)
+    @KeptState("space.scopePath") private var scopePath = NSHomeDirectory()
     @ViewState private var confirm = false
     @ViewState private var confirmDelete = false
     @ViewState private var picking = false
@@ -91,24 +94,36 @@ struct SpaceLensView: View {
     var canAct: Bool { !scanning && !picking && current != nil && !targets.isEmpty }
     var targetsLabel: String { targets.count == 1 ? targets[0].name : trf("%@ mục", "\(targets.count)") }
 
+    var splitLayout: Bool { style == 3 && !scanning && !picking && scanRoot != nil && current != nil && !(current?.children.isEmpty ?? true) }
+
+    var content: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            FDABannerIfNeeded()
+            if scanning { scanningView }
+            else if scanRoot == nil || picking || current == nil { picker }
+            else { results.frame(maxHeight: splitLayout ? .infinity : nil) }
+        }
+        .frame(maxHeight: splitLayout ? .infinity : nil, alignment: .top)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    FDABannerIfNeeded()
-                    if scanning { scanningView }
-                    else if scanRoot == nil || picking || current == nil { picker }
-                    else { results }
+            if splitLayout {
+                // Chia đôi: cả trang vừa khít cửa sổ, chỉ danh sách bên trong cuộn (không cuộn lồng nhau).
+                content.padding(.horizontal, 28).padding(.top, 32).padding(.bottom, 20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                ScrollView {
+                    content
+                        .padding(.horizontal, 28).padding(.top, 32).padding(.bottom, 20).frame(maxWidth: .infinity, alignment: .topLeading)
+                        .vtScroller()
                 }
-                .padding(.horizontal, 28).padding(.top, 32).padding(.bottom, 20).frame(maxWidth: .infinity, alignment: .topLeading)
-                .vtScroller()
             }
             // Thanh hành động ghim đáy: danh sách dài kéo xuống vẫn thấy nút Quarantine / Xóa.
             if canAct { actionBar.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .onChange(of: canAct) { state.pinnedBarVisible = $0 }
         .onDisappear { state.pinnedBarVisible = false }
-        .smooth(canAct).smooth(scanning).smooth(scanRoot == nil).smooth(picking).smooth(current?.id).smooth(style).smooth(selection?.id, 0.2).smooth(checked.count)
+        .smooth(canAct).smooth(scanning).smooth(scanRoot == nil).smooth(picking).smooth(current?.id).smooth(style).smooth(selection?.id, 0.2).smooth(checked.count).smooth(revision)
         .task {
             // Kiểm thử/chụp màn hình: VUTIDY_SPACE=<thư mục> quét ngay thay vì hiện màn chọn phạm vi.
             if scanRoot == nil, let p = ProcessInfo.processInfo.environment["VUTIDY_SPACE"] { start(URL(fileURLWithPath: p)) }
@@ -127,37 +142,14 @@ struct SpaceLensView: View {
 
     // MARK: Chọn phạm vi
 
+    /// Màn đầu: dùng chung ScanIntro (giới thiệu + dropdown chọn nơi quét + nút Quét).
     var picker: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            PageHeader(caption: tr("Chọn ổ đĩa hoặc thư mục. Quét toàn bộ ổ đĩa sẽ mất nhiều thời gian hơn."), title: tr("Quét dung lượng ở đâu?"),
-                       trailing: AnyView(picking && current != nil ? AnyView(Button(tr("Hủy")) { picking = false }.buttonStyle(SecondaryButtonStyle())) : AnyView(EmptyView())))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14)], spacing: 14) {
-                ForEach(SpaceScopes.all()) { s in
-                    Button { start(s.url) } label: {
-                        HStack(spacing: 14) {
-                            SolidIcon(symbol: s.symbol, tint: Page.spaceLens.palette.glow, size: 44)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(s.title).font(.vt(size: 14.5, weight: .semibold)).foregroundStyle(Theme.Text.primary).lineLimit(1)
-                                Text(s.subtitle).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary).lineLimit(2).multilineTextAlignment(.leading)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.Text.tertiary)
-                        }
-                        .padding(14).frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-                        .glassSurface(radius: 16, strong: false).contentShape(Rectangle())
-                    }.buttonStyle(PlainPointerStyle())
-                }
-                Button { pick() } label: {
-                    HStack(spacing: 14) {
-                        SolidIcon(symbol: "v.search", tint: Theme.Review.base, size: 44)
-                        Text(tr("Chọn thư mục…")).font(.vt(size: 14.5, weight: .semibold)).foregroundStyle(Theme.Text.primary)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(14).frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-                    .glassSurface(radius: 16, strong: false).contentShape(Rectangle())
-                }.buttonStyle(PlainPointerStyle())
-            }
-        }
+        ScanIntro(page: .spaceLens, title: "Space Lens",
+                  subtitle: tr("Xem trực quan dung lượng của thư mục và tệp để dọn dẹp nhanh."),
+                  features: [("chart.pie", tr("Nắm dung lượng ngay lập tức"), tr("Duyệt ổ đĩa và thấy ngay thứ gì đang chiếm nhiều chỗ nhất.")),
+                             ("bolt", tr("Quyết định nhanh"), tr("Không mất thời gian kiểm tra kích thước của thứ bạn định xóa."))],
+                  root: $scopePath, onCancel: (picking && current != nil) ? { picking = false } : nil,
+                  onScan: { start(URL(fileURLWithPath: scopePath)) })
     }
 
     // MARK: Đang quét
@@ -174,7 +166,7 @@ struct SpaceLensView: View {
         return VStack(alignment: .leading, spacing: 16) {
             PageHeader(caption: SpacePaths.shown(node.url.path), title: "\(SpacePaths.name(of: node)): \(ByteFormat.string(node.size))",
                        trailing: AnyView(HStack(spacing: 10) {
-                           ChipPicker(options: [(0, tr("Bong bóng")), (1, "Treemap"), (2, tr("Danh sách"))], selection: $style)
+                           ChipPicker(options: [(3, tr("Chia đôi")), (0, tr("Bong bóng")), (1, "Treemap"), (2, tr("Danh sách"))], selection: $style)
                            Button { picking = true } label: { IconLabel(title: tr("Đổi vị trí"), symbol: "v.folder") }.buttonStyle(SecondaryButtonStyle())
                            Button { if let r = scanRoot { start(r) } } label: { Label(tr("Quét lại"), systemImage: "arrow.clockwise") }.buttonStyle(SecondaryButtonStyle())
                        }))
@@ -182,6 +174,18 @@ struct SpaceLensView: View {
             if node.children.isEmpty {
                 EmptyStateView(icon: "folder", title: tr("Thư mục trống"), subtitle: "")
             } else {
+                if style == 3 {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .top, spacing: 18) {
+                            ScrollView { listView(node, compact: true) }.vtScroller().frame(width: 420).frame(minHeight: 120, maxHeight: .infinity).cardFlat()
+                            VStack(spacing: 10) {
+                                BubbleChart(nodes: node.children, selection: $selection, onOpen: open, linkedHover: $hoverID).frame(minHeight: 100, maxHeight: .infinity)
+                                BubbleLegend().padding(.horizontal, 4)
+                            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }.frame(maxHeight: .infinity)
+                        splitNotice
+                    }.frame(maxHeight: .infinity)
+                } else {
                 HStack(alignment: .top, spacing: 18) {
                     VStack(spacing: 10) {
                         if style == 0 {
@@ -195,6 +199,7 @@ struct SpaceLensView: View {
                         if style == 0 { BubbleLegend().padding(.horizontal, 4) }
                     }
                     detail.frame(width: 300)
+                }
                 }
             }
         }
@@ -210,7 +215,7 @@ struct SpaceLensView: View {
         }
     }
 
-    func listView(_ root: DirNode) -> some View {
+    func listView(_ root: DirNode, compact: Bool = false) -> some View {
         let rows = Array(root.children.prefix(60))
         let selectable = rows.filter { !$0.isAggregate }
         let allOn = !selectable.isEmpty && selectable.allSatisfy { checked.contains($0.id) }
@@ -222,8 +227,9 @@ struct SpaceLensView: View {
                 }.buttonStyle(PlainPointerStyle()).help(allOn ? tr("Bỏ chọn") : tr("Chọn tất cả")).padding(.leading, 2)
                 Text(checked.isEmpty ? tr("Chọn tất cả") : trf("%@ mục", "\(checked.count)")).font(Theme.Font.label).foregroundStyle(Theme.Text.secondary)
                 Spacer()
-                Text(tr("Ngày tạo")).font(Theme.Font.label).foregroundStyle(Theme.Text.tertiary).frame(width: 150, alignment: .trailing)
+                if !compact { Text(tr("Ngày tạo")).font(Theme.Font.label).foregroundStyle(Theme.Text.tertiary).frame(width: 150, alignment: .trailing) }
                 Text(tr("Dung lượng")).font(Theme.Font.label).foregroundStyle(Theme.Text.tertiary).frame(width: 80, alignment: .trailing)
+                Color.clear.frame(width: 26)
             }.padding(.horizontal, 14).padding(.vertical, 8)
             Divider().overlay(Theme.Border.subtle)
             ForEach(rows) { n in
@@ -245,17 +251,34 @@ struct SpaceLensView: View {
                         Image(systemName: n.isDir ? "folder" : "doc").foregroundStyle(Theme.Info.base)
                         Text(n.name).foregroundStyle(Theme.Text.primary).lineLimit(1)
                         Spacer()
-                        if let d = n.created {
+                        if !compact, let d = n.created {
                             Text(d.formatted(date: .abbreviated, time: .shortened)).font(Theme.Font.caption).foregroundStyle(Theme.Text.tertiary).lineLimit(1)
                                 .frame(width: 150, alignment: .trailing)
                         }
                         Text(ByteFormat.string(n.size)).monospacedDigit().foregroundStyle(Theme.Text.secondary).frame(width: 80, alignment: .trailing)
                     }
-                    .padding(.trailing, 14).frame(maxHeight: .infinity)
+                    .padding(.trailing, 4).frame(maxHeight: .infinity)
                     .contentShape(Rectangle()).onTapGesture(count: 2) { open(n) }.onTapGesture { rowClick(n, in: rows) }.pointerCursor()
+                    .onHover { inside in hoverID = inside ? n.id : (hoverID == n.id ? nil : hoverID) }
+                    .contextMenu {
+                        if n.isDir && !n.isAggregate { Button(tr("Mở")) { open(n) } }
+                        Button(tr("Hiện trong Finder")) {
+                            NSWorkspace.shared.activateFileViewerSelecting([SpacePaths.logicalURL(n.isAggregate ? n.url.deletingLastPathComponent() : n.url)])
+                        }
+                    }
+
+                    // Chevron: báo thư mục mở được và bấm một lần là đi vào.
+                    Group {
+                        if n.isDir && !n.isAggregate {
+                            Button { open(n) } label: {
+                                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.Text.tertiary)
+                                    .frame(width: 26, height: 40).contentShape(Rectangle())
+                            }.buttonStyle(PlainPointerStyle()).help(tr("Mở"))
+                        } else { Color.clear.frame(width: 26) }
+                    }
                 }
                 .frame(height: 40).font(Theme.Font.body)
-                .background(on ? Theme.Signal.base.opacity(0.10) : (selection?.id == n.id ? Color.white.opacity(0.12) : .clear))
+                .background(on ? Theme.Signal.base.opacity(0.10) : (selection?.id == n.id ? Color.white.opacity(0.12) : (hoverID == n.id ? Color.white.opacity(0.06) : .clear)))
                 Divider().overlay(Theme.Border.subtle)
             }
         }
@@ -305,6 +328,24 @@ struct SpaceLensView: View {
                 }
             } else { Text(tr("Chọn một ô để xem chi tiết. Bấm đúp để mở thư mục.")).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary) }
         }.frame(maxWidth: .infinity, alignment: .leading).card(hero: true)
+    }
+
+    /// Chế độ Chia đôi không có thẻ chi tiết (tên/dung lượng đã có trong danh sách và thanh hành động đáy).
+    /// Chỉ hiện một dòng cảnh báo mảnh khi mục đang chọn cần lưu ý.
+    @ViewBuilder var splitNotice: some View {
+        if let s = selection {
+            if s.name == "Docker.raw" || s.url.path.contains("com.docker.docker") {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.Review.text)
+                    Text(tr("Docker.raw không nên xóa trực tiếp. Hãy dọn bằng Dev Junk (docker prune).")).font(Theme.Font.caption).foregroundStyle(Theme.Review.text)
+                    Spacer(minLength: 8)
+                    Button(tr("Mở Dev Junk")) { state.section = .devJunk }.buttonStyle(SecondaryButtonStyle())
+                }.padding(.horizontal, 14).padding(.vertical, 8).glassSurface(radius: 12, strong: false)
+            } else if s.isAggregate {
+                Text(tr("Gồm nhiều mục nhỏ hơn nên không hiện riêng lẻ. Mở thư mục chứa để xem và xử lý từng mục.")).font(Theme.Font.caption)
+                    .foregroundStyle(Theme.Text.secondary).padding(.horizontal, 4)
+            }
+        }
     }
 
     var actionBar: some View {
@@ -402,7 +443,25 @@ struct SpaceLensView: View {
         } ?? ""), .error) }
         await state.refreshQuarantine()
         selection = nil; checked = []; anchor = nil
-        if let c = current { runScan(c.url, push: false, title: c.name) }
+        // Không quét lại: bỏ các mục đã xử lý khỏi cây trong bộ nhớ và trừ dung lượng ở thư mục hiện tại + các thư mục cha.
+        let done = Set(r.outcomes.filter { $0.status == .done }.map(\.itemID))
+        let gone = Set(zip(items, nodes).filter { done.contains($0.0.id) }.map { $0.1.id })
+        if !gone.isEmpty, let c = current { removeFromTree(ids: gone, in: c) }
+    }
+
+    func removeFromTree(ids: Set<String>, in dir: DirNode) {
+        let removed = dir.children.filter { ids.contains($0.id) }
+        let bytes = removed.reduce(Int64(0)) { $0 + $1.size }
+        guard !removed.isEmpty else { return }
+        dir.children.removeAll { ids.contains($0.id) }
+        dir.size = max(0, dir.size - bytes)
+        for n in removed { for k in cache.keys where k == n.url.path || k.hasPrefix(n.url.path + "/") { cache[k] = nil } }
+        // Các thư mục cha (gốc + các cấp đã đi vào) cũng giảm tương ứng.
+        var seen: Set<ObjectIdentifier> = [ObjectIdentifier(dir)]
+        for u in ([scanRoot].compactMap { $0 } + path) {
+            if let a = cache[u.path], seen.insert(ObjectIdentifier(a)).inserted { a.size = max(0, a.size - bytes) }
+        }
+        revision += 1
     }
 }
 

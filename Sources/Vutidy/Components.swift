@@ -140,6 +140,30 @@ final class ViewStateBox<Value>: ObservableObject {
     init(_ v: Value) { value = v }
 }
 
+/// Kho trạng thái sống lâu hơn view: đổi tab làm view bị hủy, nhưng quét đang chạy và kết quả vẫn được giữ ở đây
+/// (khóa theo tên). Dùng cho các màn quét lâu (Space Lens, File lớn & cũ, Trùng lặp, Cloud).
+@MainActor
+enum KeptStore {
+    private static var boxes: [String: AnyObject] = [:]
+    static func box<V>(_ key: String, _ initial: V) -> ViewStateBox<V> {
+        if let b = boxes[key] as? ViewStateBox<V> { return b }
+        let b = ViewStateBox(initial); boxes[key] = b; return b
+    }
+}
+
+@propertyWrapper
+struct KeptState<Value>: DynamicProperty {
+    @ObservedObject private var box: ViewStateBox<Value>
+    init(wrappedValue: Value, _ key: String) {
+        _box = ObservedObject(wrappedValue: MainActor.assumeIsolated { KeptStore.box(key, wrappedValue) })
+    }
+    var wrappedValue: Value {
+        get { box.value }
+        nonmutating set { box.value = newValue }
+    }
+    var projectedValue: Binding<Value> { Binding(get: { box.value }, set: { box.value = $0 }) }
+}
+
 @propertyWrapper
 struct ViewState<Value>: DynamicProperty {
     @StateObject private var box: ViewStateBox<Value>

@@ -52,8 +52,8 @@ public enum DirectoryTree {
         progress?.setCurrent(url.path)
         let kids = FileWalker.children(of: url)
         var nodes: [DirNode] = []
-        if depth <= 1 {
-            // Quét song song hai cấp đầu — phần lớn thời gian nằm ở các thư mục lớn như Library, Users…
+        if depth < maxDepth {
+            // Quét song song mọi cấp có dựng nút — phần lớn thời gian nằm ở các thư mục lớn như Library, Users…
             nodes = await withTaskGroup(of: DirNode.self) { group in
                 for k in kids {
                     group.addTask {

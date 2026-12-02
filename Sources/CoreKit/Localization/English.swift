@@ -1,6 +1,22 @@
 // Khóa = câu tiếng Việt gốc. Giữ đúng số lượng `%@` trong mọi ngôn ngữ.
 enum English {
     static let table: [String: String] = [
+        "Tìm và xóa các file, thư mục lớn mà bạn đã nhiều tháng không mở.": "Locate and remove large files and folders you have not opened for months.",
+        "Tìm nghĩa địa file": "Finds your file graveyards",
+        "Giúp bạn dễ dàng nhận ra những mục bị lãng quên để quyết định có bỏ đi không.": "Easily spot the forgotten items and decide whether to get rid of them.",
+        "Lọc nhanh gọn": "Easily sorts through your files",
+        "Có sẵn bộ lọc đơn giản để xem lại và xóa các file không cần thiết thật nhanh.": "Simple, handy filters to review and remove unneeded files quickly.",
+        "Tìm và xóa các file trùng lặp đang chiếm dung lượng vô ích.": "Find and remove duplicate files that waste space.",
+        "So khớp thông minh": "Smart matching",
+        "So sánh theo dung lượng rồi nội dung (SHA-256), không chỉ dựa vào tên file.": "Compares size first, then content (SHA-256), not just file names.",
+        "Luôn giữ lại một bản": "Always keeps one copy",
+        "Mỗi nhóm giữ bản đầu tiên; các bản còn lại được liệt kê để bạn xem lại trước khi xóa.": "Each group keeps its first copy; the rest are listed for you to review before deleting.",
+        "Chia đôi": "Split view",
+        "Xem trực quan dung lượng của thư mục và tệp để dọn dẹp nhanh.": "Get a visual size comparison of your folders and files for quick tidying up.",
+        "Nắm dung lượng ngay lập tức": "Instant size overview",
+        "Duyệt ổ đĩa và thấy ngay thứ gì đang chiếm nhiều chỗ nhất.": "Browse your storage and see right away what takes up the most space.",
+        "Quyết định nhanh": "Quick decision-making",
+        "Không mất thời gian kiểm tra kích thước của thứ bạn định xóa.": "Waste no time checking the size of what you are about to delete.",
         "Khởi động cùng macOS": "Start at macOS login",
         "Tự mở Vutidy khi bạn đăng nhập vào máy.": "Open Vutidy automatically when you log in.",
         "Chỉ khả dụng khi chạy từ file .app.": "Only available when running from the .app bundle.",

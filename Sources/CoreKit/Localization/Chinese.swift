@@ -1,6 +1,22 @@
 // 简体中文
 enum Chinese {
     static let table: [String: String] = [
+        "Tìm và xóa các file, thư mục lớn mà bạn đã nhiều tháng không mở.": "查找并删除您数月未打开的大文件和文件夹。",
+        "Tìm nghĩa địa file": "发现文件坟场",
+        "Giúp bạn dễ dàng nhận ra những mục bị lãng quên để quyết định có bỏ đi không.": "轻松找出被遗忘的项目,决定是否清理。",
+        "Lọc nhanh gọn": "轻松筛选文件",
+        "Có sẵn bộ lọc đơn giản để xem lại và xóa các file không cần thiết thật nhanh.": "提供简单实用的筛选器,快速查看并删除不需要的文件。",
+        "Tìm và xóa các file trùng lặp đang chiếm dung lượng vô ích.": "查找并删除浪费空间的重复文件。",
+        "So khớp thông minh": "智能匹配",
+        "So sánh theo dung lượng rồi nội dung (SHA-256), không chỉ dựa vào tên file.": "先比较大小,再比较内容(SHA-256),而不只看文件名。",
+        "Luôn giữ lại một bản": "始终保留一份",
+        "Mỗi nhóm giữ bản đầu tiên; các bản còn lại được liệt kê để bạn xem lại trước khi xóa.": "每组保留第一份,其余列出供您删除前查看。",
+        "Chia đôi": "分栏",
+        "Xem trực quan dung lượng của thư mục và tệp để dọn dẹp nhanh.": "直观比较文件夹和文件的大小,快速整理。",
+        "Nắm dung lượng ngay lập tức": "即时掌握空间占用",
+        "Duyệt ổ đĩa và thấy ngay thứ gì đang chiếm nhiều chỗ nhất.": "浏览存储空间,立刻看到哪些内容占用最多。",
+        "Quyết định nhanh": "快速决策",
+        "Không mất thời gian kiểm tra kích thước của thứ bạn định xóa.": "无需花时间查看待删除项目的大小。",
         "Khởi động cùng macOS": "随 macOS 登录启动",
         "Tự mở Vutidy khi bạn đăng nhập vào máy.": "登录时自动打开 Vutidy。",
         "Chỉ khả dụng khi chạy từ file .app.": "仅在从 .app 运行时可用。",
