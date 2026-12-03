@@ -24,6 +24,8 @@ struct OptimizationView: View {
     @ViewState private var collapsedGroups: Set<String> = ["apple"]
     /// Mục khởi động được tick để gỡ (chỉ mục của user; mục hệ thống cần admin nên không tick được).
     @ViewState private var intelGroups: [IntelGroup] = []
+    @ViewState private var hungApps: [HungApp] = []
+    @ViewState private var hungToKill: HungApp? = nil
     @ViewState private var picked: Set<String> = []
     @ViewState private var query = ""
     @ViewState private var launchSort: LaunchSort = .name
@@ -31,7 +33,7 @@ struct OptimizationView: View {
     @ViewState private var removing = false
 
     /// Các mục của màn Tối ưu (cột trái): tổng quan, tiến trình chạy nặng, RAM, Launch Agents, mục đăng nhập.
-    enum Tab: Hashable, CaseIterable { case overview, heavy, memory, intel, launch, login }
+    enum Tab: Hashable, CaseIterable { case overview, hung, heavy, memory, intel, launch, login }
     enum SortMode: Hashable { case cpu, ram }
     enum LaunchSort: Hashable { case name, status }
 
@@ -106,6 +108,8 @@ struct OptimizationView: View {
         let reclaim = reclaimable.count
         return [
             Category(tab: .overview, symbol: "gauge.with.dots.needle.50percent", tint: Theme.Info.base, title: tr("Tổng quan"), subtitle: tr("CPU, bộ nhớ, nhiệt độ")),
+            Category(tab: .hung, symbol: "hourglass", tint: Theme.Review.base, title: tr("Ứng dụng bị treo"),
+                     subtitle: hungApps.isEmpty ? tr("Không có app nào bị treo") : trf("%@ ứng dụng không phản hồi", "\(hungApps.count)")),
             Category(tab: .heavy, symbol: "flame.fill", tint: Theme.danger, title: tr("Chạy nặng"),
                      subtitle: heavyCPU > 0 ? trf("%@ tiến trình ngốn CPU", "\(heavyCPU)") : tr("Tiến trình ngốn CPU và RAM")),
             Category(tab: .memory, symbol: "memorychip", tint: Theme.orange, title: tr("Giải phóng RAM"),
@@ -141,6 +145,7 @@ struct OptimizationView: View {
         case .overview: return tr("Tài nguyên đang dùng và nhiệt độ")
         case .heavy: return tr("Tiến trình đang ngốn CPU và RAM")
         case .memory: return tr("Thoát các app nặng RAM để lấy lại bộ nhớ")
+        case .hung: return tr("App không phản hồi — buộc thoát để hết treo")
         case .intel: return tr("App chưa chạy native trên Apple Silicon, tốn thêm RAM và CPU")
         case .launch: return tr("Những gì tự chạy khi mở máy hoặc đăng nhập")
         case .login: return tr("App tự mở khi bạn đăng nhập")
@@ -164,6 +169,7 @@ struct OptimizationView: View {
                     case .overview: gauges; TurboBoostCard()
                     case .heavy: processes
                     case .memory: memoryCleaner
+                    case .hung: hungCard
                     case .intel: intelCard
                     case .launch: startupSummary; startup
                     case .login: LoginItemsCard()
@@ -173,6 +179,47 @@ struct OptimizationView: View {
         }
         .smooth(items.count).smooth(consumers.count).smooth(filter).smooth(showAll).smooth(tab).smooth(collapsedGroups)
         .task { await load() }
+        // App treo thay đổi nhanh: khi đang xem mục này thì kiểm tra lại vài giây một lần (nhẹ, chỉ hỏi WindowServer).
+        .task(id: tab) {
+            guard tab == .hung else { return }
+            while !Task.isCancelled {
+                hungApps = HungApps.list()
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+        .confirmDialog(isPresented: Binding(get: { hungToKill != nil }, set: { if !$0 { hungToKill = nil } }),
+                       title: trf("Buộc thoát %@?", hungToKill?.name ?? ""),
+                       message: tr("Dữ liệu chưa lưu trong ứng dụng này sẽ mất."),
+                       confirmTitle: tr("Buộc thoát"), destructive: true, symbol: "v.warn") {
+            if let a = hungToKill { HungApps.forceQuit(a) }
+            hungToKill = nil
+            Task { try? await Task.sleep(nanoseconds: 800_000_000); hungApps = HungApps.list() }
+        }
+    }
+
+    var hungCard: some View {
+        SectionCard(title: tr("Ứng dụng bị treo"),
+                    subtitle: tr("Ứng dụng không phản hồi (hiện \"Not Responding\" trong Activity Monitor). Buộc thoát để chúng hết treo; dữ liệu chưa lưu sẽ mất."),
+                    symbol: "hourglass", tint: Theme.Review.base, trailing: { EmptyView() }) {
+            if !HungApps.isAvailable {
+                Text(tr("Phiên bản macOS này không cho phép phát hiện app bị treo."))
+                    .font(Theme.Font.body).foregroundStyle(Theme.Text.secondary).frame(maxWidth: .infinity).padding(28)
+            } else if hungApps.isEmpty {
+                Text(tr("Không có ứng dụng nào đang bị treo."))
+                    .font(Theme.Font.body).foregroundStyle(Theme.Text.secondary).frame(maxWidth: .infinity).padding(28)
+            } else {
+                ForEach(Array(hungApps.enumerated()), id: \.element.id) { idx, a in
+                    ListRow(title: a.name, subtitle: a.bundleID, monoSubtitle: true, showDivider: idx < hungApps.count - 1, leading: {
+                        AppIconView(image: AppLookup.icon(forAppAt: a.bundleURL), fallback: "app.fill", size: 34)
+                    }, trailing: {
+                        HStack(spacing: 10) {
+                            Pill(text: tr("Không phản hồi"), color: Theme.Review.text)
+                            Button { hungToKill = a } label: { Text(tr("Buộc thoát")) }.buttonStyle(DangerButtonStyle())
+                        }
+                    })
+                }
+            }
+        }
     }
 
     /// Dải tóm tắt cho tab Khởi động: số mục đang bật / đang chạy / cần admin.
@@ -483,6 +530,7 @@ struct OptimizationView: View {
         async let m = Optimization.memoryConsumers(limit: 40)
         async let g = Optimization.memoryByApp(limit: 30)
         intelGroups = await Optimization.rosettaGroups()
+        hungApps = HungApps.list()
         items = await a; consumers = await c; memConsumers = await m; appMem = await g; loading = false
     }
 

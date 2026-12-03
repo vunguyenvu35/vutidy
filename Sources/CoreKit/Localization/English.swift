@@ -1,6 +1,17 @@
 // Khóa = câu tiếng Việt gốc. Giữ đúng số lượng `%@` trong mọi ngôn ngữ.
 enum English {
     static let table: [String: String] = [
+        "Ứng dụng bị treo": "Hung applications",
+        "Không có app nào bị treo": "No apps are hung",
+        "%@ ứng dụng không phản hồi": "%@ apps not responding",
+        "App không phản hồi — buộc thoát để hết treo": "Apps that are not responding — force quit to clear them",
+        "Buộc thoát %@?": "Force quit %@?",
+        "Dữ liệu chưa lưu trong ứng dụng này sẽ mất.": "Unsaved data in this app will be lost.",
+        "Buộc thoát": "Force quit",
+        "Ứng dụng không phản hồi (hiện \"Not Responding\" trong Activity Monitor). Buộc thoát để chúng hết treo; dữ liệu chưa lưu sẽ mất.": "Apps that are not responding (shown as \"Not Responding\" in Activity Monitor). Force quit to clear them; unsaved data will be lost.",
+        "Phiên bản macOS này không cho phép phát hiện app bị treo.": "This version of macOS does not allow detecting hung apps.",
+        "Không có ứng dụng nào đang bị treo.": "No applications are hung.",
+        "Không phản hồi": "Not responding",
         "Đang chạy Intel": "Running on Intel",
         "Máy dùng chip Intel": "Intel chip Mac",
         "Không có app nào qua Rosetta": "No apps using Rosetta",

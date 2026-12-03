@@ -1,6 +1,17 @@
 // 简体中文
 enum Chinese {
     static let table: [String: String] = [
+        "Ứng dụng bị treo": "无响应的应用",
+        "Không có app nào bị treo": "没有应用无响应",
+        "%@ ứng dụng không phản hồi": "%@ 个应用无响应",
+        "App không phản hồi — buộc thoát để hết treo": "无响应的应用 — 强制退出即可恢复",
+        "Buộc thoát %@?": "强制退出 %@?",
+        "Dữ liệu chưa lưu trong ứng dụng này sẽ mất.": "此应用中未保存的数据将丢失。",
+        "Buộc thoát": "强制退出",
+        "Ứng dụng không phản hồi (hiện \"Not Responding\" trong Activity Monitor). Buộc thoát để chúng hết treo; dữ liệu chưa lưu sẽ mất.": "无响应的应用(在活动监视器中显示为\"Not Responding\")。强制退出可解决;未保存的数据将丢失。",
+        "Phiên bản macOS này không cho phép phát hiện app bị treo.": "此版本的 macOS 不支持检测无响应的应用。",
+        "Không có ứng dụng nào đang bị treo.": "没有应用无响应。",
+        "Không phản hồi": "无响应",
         "Đang chạy Intel": "以 Intel 运行",
         "Máy dùng chip Intel": "Intel 芯片 Mac",
         "Không có app nào qua Rosetta": "没有应用使用 Rosetta",

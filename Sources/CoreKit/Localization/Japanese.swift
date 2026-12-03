@@ -1,5 +1,16 @@
 enum Japanese {
     static let table: [String: String] = [
+        "Ứng dụng bị treo": "応答なしのアプリ",
+        "Không có app nào bị treo": "応答なしのアプリはありません",
+        "%@ ứng dụng không phản hồi": "応答なしのアプリ %@ 件",
+        "App không phản hồi — buộc thoát để hết treo": "応答していないアプリ — 強制終了で解消できます",
+        "Buộc thoát %@?": "%@ を強制終了しますか?",
+        "Dữ liệu chưa lưu trong ứng dụng này sẽ mất.": "このアプリの未保存のデータは失われます。",
+        "Buộc thoát": "強制終了",
+        "Ứng dụng không phản hồi (hiện \"Not Responding\" trong Activity Monitor). Buộc thoát để chúng hết treo; dữ liệu chưa lưu sẽ mất.": "応答していないアプリ(アクティビティモニタで「応答なし」と表示)。強制終了で解消できますが、未保存のデータは失われます。",
+        "Phiên bản macOS này không cho phép phát hiện app bị treo.": "この macOS ではアプリの応答なしを検出できません。",
+        "Không có ứng dụng nào đang bị treo.": "応答なしのアプリはありません。",
+        "Không phản hồi": "応答なし",
         "Đang chạy Intel": "Intel で実行中",
         "Máy dùng chip Intel": "Intel チップの Mac",
         "Không có app nào qua Rosetta": "Rosetta を使うアプリはありません",
