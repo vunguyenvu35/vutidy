@@ -1,5 +1,17 @@
 <p align="center"><img src="docs/assets/brand/logo-mark-256.png" alt="Vutidy" width="88"></p>
 
+# Vutidy 0.13.0
+
+Release date: 2026-12-03 · Platform: macOS 13 or later (only tried on Apple Silicon and one Intel Mac) · Status: **pre-release**. The [known issues of 0.1.0](#vutidy-010) still apply.
+
+## What's new in 0.13.0
+
+- **Assistant.** A new **Assistant** button at the top right of the window opens a panel of six suggestion cards: what needs doing now (free purgeable space, low disk, memory pressure, junk, Trash, updates and so on) first, then standing ideas such as scanning for malware, reviewing privacy access, managing extensions, clearing old large files and finding duplicates. Each card has one button that takes you to the right page, and a × to hide it for a week. Click outside the panel, press Esc or switch to another window to fold it back to the button.
+- **Your days with Vutidy.** Under the cards, the panel shows how long you have used Vutidy and, since this version, how much space it has cleaned, how many tasks it has done, how many files it has scanned and how many threats it has removed, with a button to share the summary. The counters start at zero with this release.
+- **Floating glass sidebar.** The sidebar is now a rounded translucent panel that floats over the window background; the ⌘K shortcut hint appears only when you hover the search field.
+- **Menu bar icon.** The menu bar icon is now the Vutidy **V** instead of a generic sparkle, and follows the light or dark menu bar.
+- **Scroll bars stay out of the way.** They appear only while you scroll or when you point at the right edge.
+
 # Vutidy 0.12.0
 
 Release date: 2026-12-03 · Platform: macOS 13 or later (only tried on Apple Silicon and one Intel Mac) · Status: **pre-release**. The [known issues of 0.1.0](#vutidy-010) still apply.
