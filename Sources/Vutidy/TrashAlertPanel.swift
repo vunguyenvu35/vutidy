@@ -9,6 +9,8 @@ final class TrashAlertPanel {
     private var panel: NSPanel?
     private var monitors: [Any] = []
     private let model = Model()
+    /// Trong ngần ấy giây đầu, bấm ra ngoài không đóng popup.
+    private static let graceSeconds: TimeInterval = 12
 
     final class Model: ObservableObject { @Published var bytes: Int64 = 0; @Published var limit: Int64 = 0; @Published var arrowX: CGFloat = 180 }
 
@@ -34,8 +36,11 @@ final class TrashAlertPanel {
         p.setFrameOrigin(origin)
         p.orderFrontRegardless()
         panel = p
-        // Bấm ra ngoài thì đóng.
+        // Bấm ra ngoài thì đóng, nhưng chỉ sau một khoảng ân hạn: popup tự bật lên lúc người dùng đang thao tác ở app khác,
+        // một cú click đang dở sẽ làm nó tắt ngay trước khi kịp đọc.
+        let shownAt = Date()
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard Date().timeIntervalSince(shownAt) > Self.graceSeconds else { return }
             Task { @MainActor in self?.close() }
         } as Any)
     }
