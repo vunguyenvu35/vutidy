@@ -1,5 +1,23 @@
 <p align="center"><img src="docs/assets/brand/logo-mark-256.png" alt="Vutidy" width="88"></p>
 
+# Vutidy 0.12.0
+
+Release date: 2026-12-03 · Platform: macOS 13 or later (only tried on Apple Silicon and one Intel Mac) · Status: **pre-release**. The [known issues of 0.1.0](#vutidy-010) still apply.
+
+## What's new in 0.12.0
+
+- **Optimization is split into categories.** A column on the left lists **Overview**, **Hung applications**, **Heavy consumers**, **Free up RAM**, **Running on Intel**, **Launch Agents** and **Login items**, each with a short status (for example the number of apps worth quitting).
+- **Launch Agents: search, sort and remove.** Search the list, sort it by name or status, tick your own launch agents and press **Remove**: each one is turned off and its file goes to Quarantine, so you can restore it. System-wide agents and daemons (they need an administrator) are still listed but cannot be ticked.
+- **Running on Intel (Rosetta).** Lists the apps that run through Rosetta, grouped by app and sorted by memory, and tells you whether an app is **Intel-only** (look for an Apple silicon version) or already has a **native build** (just reopen it without Rosetta). Quit an app or reveal it in Finder from the row.
+- **Hung applications.** Apps that macOS reports as *Not Responding* appear in a live list (refreshed every few seconds while the category is open) with a **Force quit** button that asks before it acts. On a macOS version that does not allow this check, the category says so instead of failing.
+- **Space Lens: split view.** The new default shows the list and the bubbles side by side: hover a row to highlight its bubble and the other way round, press the **›** at the end of a row to open a folder, right-click a row for *Open* and *Reveal in Finder*. The page fits the window, only the list scrolls, and after you remove an item the sizes update in place instead of scanning again. *Bubbles*, *Treemap* and *List* are still there.
+- **A new first screen for Space Lens, Large & Old Files and Duplicates.** A short introduction, a drop-down to choose where to scan (the startup disk, your Home folder, Downloads, Documents, Desktop, Applications, Library, external volumes or **Choose folder…**) and one **Scan** button. The filters of Large & Old Files sit on the same screen.
+- **Faster scanning.** The folder walker reads many entries per system call and scans every level in parallel: in our tests folders that macOS does not protect scanned about 3 to 4 times faster. Folders that need Full Disk Access (such as parts of `~/Library`) are still limited by how fast macOS answers, so grant Full Disk Access to get the full speed.
+- **Scans survive switching pages.** Space Lens, Large & Old Files, Duplicates and Cloud Cleanup keep their progress and results when you open another page and come back.
+- **Menu bar and background.** A popup under the menu bar icon when the Trash goes over 2 GB (*Ignore* or *Empty Trash*), with a matching banner in Smart Scan. A small background helper, **Vutidy HealthMonitor**, keeps watching the Trash and a fast battery drain and notifies you even after Vutidy has quit; it is on by default and you can turn it off in *Settings*, which also shows whether it is running. A warning when the battery drains fast because of a CPU-heavy app.
+- **Full Disk Access guide inside the app**, with *Reveal in Finder* to find Vutidy quickly.
+- **Smoother Recommendations carousel** and a new recommendation, *Clean up to X of junk*, fed by a quiet junk scan that runs from time to time.
+
 # Vutidy 0.11.2
 
 Release date: 2026-11-25 · Platform: macOS 13 or later (only tried on Apple Silicon and one Intel Mac) · Status: **pre-release**. The [known issues of 0.1.0](#vutidy-010) still apply.
