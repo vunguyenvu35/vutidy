@@ -17,6 +17,8 @@ struct OptimizationView: View {
     @ViewState private var memConsumers: [Optimization.Consumer] = []
     @ViewState private var sortMode: SortMode = .cpu
     @ViewState private var appMem: [Optimization.AppMemory] = []
+    /// CPU gộp theo app (helper của Chrome/Code… tính vào app chủ) — cùng cách tính với popover thanh menu.
+    @ViewState private var cpuApps: [Optimization.AppMemory] = []
     /// Các mục người dùng đã đảo trạng thái so với mặc định (mặc định: bật nếu app đang rảnh).
     @ViewState private var toggled: Set<Int32> = []
     @ViewState private var purging = false
@@ -26,6 +28,7 @@ struct OptimizationView: View {
     @ViewState private var intelGroups: [IntelGroup] = []
     @ViewState private var hungApps: [HungApp] = []
     @ViewState private var hungToKill: HungApp? = nil
+    @ViewState private var forceTarget: NSRunningApplication? = nil
     @ViewState private var picked: Set<String> = []
     @ViewState private var query = ""
     @ViewState private var launchSort: LaunchSort = .name
@@ -187,6 +190,14 @@ struct OptimizationView: View {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
+        .confirmDialog(isPresented: Binding(get: { forceTarget != nil }, set: { if !$0 { forceTarget = nil } }),
+                       title: trf("Buộc thoát %@?", forceTarget?.localizedName ?? ""),
+                       message: tr("Dữ liệu chưa lưu trong ứng dụng này sẽ mất."),
+                       confirmTitle: tr("Buộc thoát"), destructive: true, symbol: "v.warn") {
+            if let a = forceTarget { a.forceTerminate(); state.recordTask() }
+            forceTarget = nil
+            Task { try? await Task.sleep(nanoseconds: 1_000_000_000); await load(); state.pollSystem() }
+        }
         .confirmDialog(isPresented: Binding(get: { hungToKill != nil }, set: { if !$0 { hungToKill = nil } }),
                        title: trf("Buộc thoát %@?", hungToKill?.name ?? ""),
                        message: tr("Dữ liệu chưa lưu trong ứng dụng này sẽ mất."),
@@ -238,14 +249,83 @@ struct OptimizationView: View {
         let pressure = mem?.pressure ?? .normal
         let pColor: Color = pressure == .normal ? Theme.Signal.base : (pressure == .warning ? Theme.Review.base : Theme.danger)
         let pTitle = pressure == .normal ? tr("Bình thường") : (pressure == .warning ? tr("Cao") : tr("Nghiêm trọng"))
-        return HStack(spacing: 16) {
-            GaugeTile(title: tr("Tải CPU"), value: "\(Int((s?.cpuLoad ?? 0) * 100))%",
-                      caption: consumers.first.map { trf("Cao nhất: %@", processName($0)) } ?? " ",
-                      fraction: s?.cpuLoad ?? 0, color: Theme.Info.base, symbol: "cpu")
-            GaugeTile(title: tr("Bộ nhớ"), value: mem.map { ByteFormat.string($0.available) + tr(" khả dụng") } ?? "—",
-                      caption: trf("Áp lực bộ nhớ: %@", pTitle), fraction: used, color: pColor, symbol: "memorychip")
-            thermalGauge
+        // Mỗi chỉ số kèm danh sách mục tương ứng ngay bên dưới (CPU → tiến trình, RAM → app, nhiệt độ → cảm biến/nguồn nhiệt).
+        return HStack(alignment: .top, spacing: 16) {
+            VStack(spacing: 12) {
+                GaugeTile(title: tr("Tải CPU"), value: "\(Int((s?.cpuLoad ?? 0) * 100))%",
+                          caption: cpuApps.first.map { trf("Cao nhất: %@", appName($0)) } ?? " ",
+                          fraction: s?.cpuLoad ?? 0, color: Theme.Info.base, symbol: "cpu")
+                MiniList(title: tr("Ngốn CPU nhiều nhất"), rows: cpuRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
+            }
+            VStack(spacing: 12) {
+                GaugeTile(title: tr("Bộ nhớ"), value: mem.map { ByteFormat.string($0.available) + tr(" khả dụng") } ?? "—",
+                          caption: trf("Áp lực bộ nhớ: %@", pTitle), fraction: used, color: pColor, symbol: "memorychip")
+                MiniList(title: tr("Ngốn RAM nhiều nhất"), rows: memRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
+            }
+            VStack(spacing: 12) {
+                thermalGauge
+                MiniList(title: tr("Cảm biến và nguồn nhiệt"), rows: thermalRows, loading: false, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
+            }
         }
+    }
+
+    /// App giao diện chịu trách nhiệm cho tiến trình, nếu được phép thoát (không phải Finder/Vutidy/tiến trình hệ thống).
+    func quittableApp(_ pid: Int32) -> NSRunningApplication? {
+        let a = owningApp(pid)
+        return canQuit(a) ? a : nil
+    }
+
+    func quitApp(_ app: NSRunningApplication) {
+        app.terminate()
+        state.toast = trf("Đã yêu cầu thoát %@", app.localizedName ?? "")
+        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); await load(); state.pollSystem() }
+    }
+
+    func appName(_ g: Optimization.AppMemory) -> String { owningApp(g.id)?.localizedName ?? g.name }
+
+    var cpuRows: [MiniList.Row] {
+        let peak = max(1, cpuApps.first?.cpu ?? 1)
+        return cpuApps.prefix(5).map { g in
+            .init(id: "c\(g.id)", icon: owningApp(g.id)?.icon ?? NSRunningApplication(processIdentifier: g.id)?.icon, symbol: "terminal.fill",
+                  title: appName(g), value: String(format: "%.1f%%", g.cpu), fraction: g.cpu / peak, tint: g.cpu > 50 ? Theme.Review.base : Theme.Info.base,
+                  app: quittableApp(g.id))
+        }
+    }
+
+    var memRows: [MiniList.Row] {
+        let peak = Double(max(1, appMem.first?.footprint ?? 1))
+        return appMem.prefix(5).map { g in
+            .init(id: "m\(g.id)", icon: owningApp(g.id)?.icon ?? NSRunningApplication(processIdentifier: g.id)?.icon, symbol: "app.fill",
+                  title: owningApp(g.id)?.localizedName ?? g.name, value: ByteFormat.string(g.footprint), fraction: Double(g.footprint) / peak, tint: Theme.orange,
+                  app: quittableApp(g.id))
+        }
+    }
+
+    var thermalRows: [MiniList.Row] {
+        let snap = state.snapshot
+        var rows: [MiniList.Row] = []
+        if let t = snap?.cpuTemp {
+            rows.append(.init(id: "t-cpu", icon: nil, symbol: "cpu", title: tr("Nhiệt độ CPU"), value: String(format: "%.0f°C", t), fraction: min(1, t / 100), tint: t > 80 ? Theme.danger : (t > 65 ? Theme.Review.base : Theme.Signal.base)))
+        }
+        if let t = snap?.battery?.tempC {
+            rows.append(.init(id: "t-bat", icon: nil, symbol: "battery.75percent", title: tr("Nhiệt độ pin"), value: String(format: "%.0f°C", t), fraction: min(1, t / 60), tint: t > 40 ? Theme.Review.base : Theme.Signal.base))
+        }
+        let state: (String, Color) = {
+            switch snap?.thermal ?? .nominal {
+            case .nominal: return (tr("Bình thường"), Theme.Signal.base)
+            case .fair: return (tr("Hơi nóng"), Theme.Review.base)
+            case .serious: return (tr("Nóng"), Theme.danger)
+            case .critical: return (tr("Quá nóng"), Theme.danger)
+            @unknown default: return ("", Theme.Signal.base)
+            }
+        }()
+        rows.append(.init(id: "t-state", icon: nil, symbol: "thermometer.medium", title: tr("Trạng thái nhiệt của macOS"), value: state.0, fraction: nil, tint: state.1))
+        // Nguồn nhiệt: tiến trình dùng CPU nhiều nhất là thủ phạm chính làm máy nóng.
+        for g in cpuApps.prefix(2) {
+            rows.append(.init(id: "h\(g.id)", icon: owningApp(g.id)?.icon, symbol: "flame.fill",
+                              title: appName(g), value: String(format: "%.1f%%", g.cpu), fraction: nil, tint: Theme.orange, app: quittableApp(g.id)))
+        }
+        return rows
     }
 
     var thermalGauge: some View {
@@ -529,9 +609,10 @@ struct OptimizationView: View {
         async let c = Optimization.heavyConsumers(limit: 12)
         async let m = Optimization.memoryConsumers(limit: 40)
         async let g = Optimization.memoryByApp(limit: 30)
+        async let ca = Optimization.cpuByApp(limit: 12)
         intelGroups = await Optimization.rosettaGroups()
         hungApps = HungApps.list()
-        items = await a; consumers = await c; memConsumers = await m; appMem = await g; loading = false
+        items = await a; consumers = await c; memConsumers = await m; appMem = await g; cpuApps = await ca; loading = false
     }
 
     func toggle(_ i: LaunchItem) async {
@@ -1047,5 +1128,63 @@ private struct PersistenceRow: View {
         case .empty, .unknown: return "questionmark.folder.fill"
         case .signed, .apple: return "gearshape.fill"
         }
+    }
+}
+
+
+/// Danh sách gọn dưới mỗi ô chỉ số của Tổng quan: icon · tên · thanh đo · giá trị.
+struct MiniList: View {
+    struct Row: Identifiable {
+        let id: String
+        var icon: NSImage?
+        var symbol: String
+        var title: String
+        var value: String
+        var fraction: Double?
+        var tint: Color
+        /// App có thể thoát (nếu có): hiện nút ✕ với "Thoát" / "Buộc thoát".
+        var app: NSRunningApplication? = nil
+    }
+    let title: String
+    let rows: [Row]
+    var loading = false
+    var onQuit: ((NSRunningApplication) -> Void)? = nil
+    var onForceQuit: ((NSRunningApplication) -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(Theme.Font.label).foregroundStyle(Theme.Text.secondary).textCase(.uppercase)
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+            if rows.isEmpty {
+                HStack(spacing: 8) {
+                    if loading { VSpinner(size: 14, lineWidth: 2) }
+                    Text(loading ? tr("Đang đọc…") : tr("Chưa có dữ liệu")).font(Theme.Font.caption).foregroundStyle(Theme.Text.tertiary)
+                }.padding(.horizontal, 16).padding(.bottom, 16)
+            }
+            ForEach(Array(rows.enumerated()), id: \.element.id) { idx, r in
+                HStack(spacing: 10) {
+                    AppIconView(image: r.icon, fallback: r.symbol, size: 24)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(r.title).font(.vt(size: 12.5, weight: .medium)).foregroundStyle(Theme.Text.primary).lineLimit(1).truncationMode(.middle)
+                        if let f = r.fraction { MeterBar(value: f, color: r.tint, height: 3) }
+                    }
+                    Text(r.value).font(.vt(size: 12.5, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(Theme.Text.primary).lineLimit(1).fixedSize()
+                    if let app = r.app, let onQuit, let onForceQuit {
+                        Menu {
+                            Button(tr("Thoát ứng dụng")) { onQuit(app) }
+                            Button(tr("Buộc thoát"), role: .destructive) { onForceQuit(app) }
+                        } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Theme.Text.tertiary) }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(tr("Thoát hoặc buộc thoát ứng dụng"))
+                    } else if onQuit != nil, r.fraction != nil {
+                        Color.clear.frame(width: 20, height: 1)   // chừa chỗ nút ✕ để cột giá trị luôn thẳng hàng
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                if idx < rows.count - 1 { Divider().overlay(Theme.Border.subtle).padding(.leading, 16) }
+            }
+            Color.clear.frame(height: 6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).cardFlat()
     }
 }
