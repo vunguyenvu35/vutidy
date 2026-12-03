@@ -249,24 +249,48 @@ struct OptimizationView: View {
         let pressure = mem?.pressure ?? .normal
         let pColor: Color = pressure == .normal ? Theme.Signal.base : (pressure == .warning ? Theme.Review.base : Theme.danger)
         let pTitle = pressure == .normal ? tr("Bình thường") : (pressure == .warning ? tr("Cao") : tr("Nghiêm trọng"))
-        // Mỗi chỉ số kèm danh sách mục tương ứng ngay bên dưới (CPU → tiến trình, RAM → app, nhiệt độ → cảm biến/nguồn nhiệt, GPU → app).
+        let snap = s
+        func level(_ v: Double) -> (text: String, color: Color) {
+            v > 0.9 ? (tr("Nghiêm trọng"), Theme.danger) : (v > 0.7 ? (tr("Cao"), Theme.Review.base) : (tr("Bình thường"), Theme.Signal.base))
+        }
+        let thermal: (text: String, color: Color) = {
+            switch snap?.thermal ?? .nominal {
+            case .nominal: return (tr("Bình thường"), Theme.Signal.base)
+            case .fair: return (tr("Hơi nóng"), Theme.Review.base)
+            case .serious: return (tr("Nóng"), Theme.danger)
+            case .critical: return (tr("Quá nóng"), Theme.danger)
+            @unknown default: return ("", Theme.Signal.base)
+            }
+        }()
+        let temp = snap?.cpuTemp
+        let thermalLevel: Double = { switch snap?.thermal ?? .nominal { case .nominal: return 0.2; case .fair: return 0.5; case .serious: return 0.8; case .critical: return 1; @unknown default: return 0.2 } }()
+        let gpuLoad = snap?.gpuLoad
+        let gpuTop = gpuApps
+        let gpuPeak = max(1, gpuTop.first?.percent ?? 1)
+        let gpuRows: [MiniList.Row] = gpuTop.prefix(5).map { g in
+            .init(id: "g\(g.id)", icon: owningApp(g.id)?.icon ?? NSRunningApplication(processIdentifier: g.id)?.icon, symbol: "display",
+                  title: g.name, value: String(format: "%.1f%%", g.percent), fraction: g.percent / gpuPeak,
+                  tint: g.percent > 50 ? Theme.Review.base : Theme.Info.base, app: quittableApp(g.id))
+        }
         let cards: [AnyView] = [
-            AnyView(VStack(spacing: 12) {
-                GaugeTile(title: tr("Tải CPU"), value: "\(Int((s?.cpuLoad ?? 0) * 100))%",
-                          caption: cpuApps.first.map { trf("Cao nhất: %@", appName($0)) } ?? " ",
-                          fraction: s?.cpuLoad ?? 0, color: Theme.Info.base, symbol: "cpu")
-                MiniList(title: tr("Ngốn CPU nhiều nhất"), rows: cpuRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
-            }),
-            AnyView(VStack(spacing: 12) {
-                GaugeTile(title: tr("Bộ nhớ"), value: mem.map { ByteFormat.string($0.available) + tr(" khả dụng") } ?? "—",
-                          caption: trf("Áp lực bộ nhớ: %@", pTitle), fraction: used, color: pColor, symbol: "memorychip")
-                MiniList(title: tr("Ngốn RAM nhiều nhất"), rows: memRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
-            }),
-            AnyView(gpuSection),
-            AnyView(VStack(spacing: 12) {
-                thermalGauge
-                MiniList(title: tr("Cảm biến và nguồn nhiệt"), rows: thermalRows, loading: false, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
-            }),
+            AnyView(MetricCard(title: tr("Tải CPU"), value: "\(Int((s?.cpuLoad ?? 0) * 100))%",
+                               caption: cpuApps.first.map { trf("Cao nhất: %@", appName($0)) } ?? " ",
+                               fraction: s?.cpuLoad ?? 0, color: Theme.Info.base, symbol: "cpu", status: level(s?.cpuLoad ?? 0), history: state.cpuHistory,
+                               listTitle: tr("Ngốn CPU nhiều nhất"), rows: cpuRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),
+            AnyView(MetricCard(title: tr("Bộ nhớ"), value: mem.map { ByteFormat.string($0.available) + tr(" khả dụng") } ?? "—",
+                               caption: trf("Áp lực bộ nhớ: %@", pTitle), fraction: used, color: pColor, symbol: "memorychip",
+                               status: (pTitle, pColor), history: state.memHistory,
+                               listTitle: tr("Ngốn RAM nhiều nhất"), rows: memRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),
+            AnyView(MetricCard(title: tr("Tải GPU"), value: gpuLoad.map { "\(Int($0 * 100))%" } ?? "—",
+                               caption: gpuLoad == nil ? tr("Không đọc được số liệu GPU") : (gpuTop.first.map { trf("Cao nhất: %@", $0.name) } ?? " "),
+                               fraction: gpuLoad ?? 0, color: (gpuLoad ?? 0) > 0.8 ? Theme.Review.base : Theme.Info.base, symbol: "display",
+                               status: gpuLoad.map { level($0) }, history: state.gpuHistory,
+                               listTitle: tr("Ngốn GPU nhiều nhất"), rows: gpuRows, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),
+            AnyView(MetricCard(title: tr("Nhiệt độ"), value: temp.map { String(format: "%.0f°C", $0) } ?? thermal.text,
+                               caption: temp != nil ? thermal.text : tr("Trạng thái nhiệt của macOS"),
+                               fraction: temp.map { min(1, $0 / 100) } ?? thermalLevel, color: thermal.color, symbol: "thermometer.medium",
+                               status: thermal, history: state.tempHistory,
+                               listTitle: tr("Cảm biến và nguồn nhiệt"), rows: thermalRows, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),
         ]
         // Mặc định 3 cột (màn hình rộng); hẹp hơn tự giảm còn 2 rồi 1 cột để thẻ không bị tràn khỏi cửa sổ.
         return ViewThatFits(in: .horizontal) {
@@ -295,23 +319,6 @@ struct OptimizationView: View {
         return groups.map { owner, ps in
             (owner, owningApp(owner)?.localizedName ?? ps.max { $0.percent < $1.percent }?.name ?? "pid \(owner)", min(100, ps.reduce(0) { $0 + $1.percent }))
         }.sorted { $0.percent > $1.percent }
-    }
-
-    var gpuSection: some View {
-        let load = state.snapshot?.gpuLoad
-        let apps = gpuApps
-        let peak = max(1, apps.first?.percent ?? 1)
-        let rows: [MiniList.Row] = apps.prefix(5).map { g in
-            .init(id: "g\(g.id)", icon: owningApp(g.id)?.icon ?? NSRunningApplication(processIdentifier: g.id)?.icon, symbol: "display",
-                  title: g.name, value: String(format: "%.1f%%", g.percent), fraction: g.percent / peak,
-                  tint: g.percent > 50 ? Theme.Review.base : Theme.Info.base, app: quittableApp(g.id))
-        }
-        return VStack(spacing: 12) {
-            GaugeTile(title: tr("Tải GPU"), value: load.map { "\(Int($0 * 100))%" } ?? "—",
-                      caption: load == nil ? tr("Không đọc được số liệu GPU") : (apps.first.map { trf("Cao nhất: %@", $0.name) } ?? " "),
-                      fraction: load ?? 0, color: (load ?? 0) > 0.8 ? Theme.Review.base : Theme.Info.base, symbol: "display")
-            MiniList(title: tr("Ngốn GPU nhiều nhất"), rows: rows, loading: false, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
-        }
     }
 
     /// App giao diện chịu trách nhiệm cho tiến trình, nếu được phép thoát (không phải Finder/Vutidy/tiến trình hệ thống).
@@ -371,23 +378,6 @@ struct OptimizationView: View {
                               title: appName(g), value: String(format: "%.1f%%", g.cpu), fraction: nil, tint: Theme.orange, app: quittableApp(g.id)))
         }
         return rows
-    }
-
-    var thermalGauge: some View {
-        let snap = state.snapshot
-        let th = snap?.thermal ?? .nominal
-        let label: String, level: Double, color: Color
-        switch th {
-        case .nominal: (label, level, color) = (tr("Bình thường"), 0.2, Theme.Signal.base)
-        case .fair: (label, level, color) = (tr("Hơi nóng"), 0.5, Theme.Review.base)
-        case .serious: (label, level, color) = (tr("Nóng"), 0.8, Theme.danger)
-        case .critical: (label, level, color) = (tr("Quá nóng"), 1, Theme.danger)
-        @unknown default: (label, level, color) = ("", 0.2, Theme.Signal.base)
-        }
-        let temp = snap?.cpuTemp
-        return GaugeTile(title: tr("Nhiệt độ"), value: temp.map { String(format: "%.0f°C", $0) } ?? label,
-                         caption: temp != nil ? label : tr("Trạng thái nhiệt của macOS"),
-                         fraction: temp.map { min(1, $0 / 100) } ?? level, color: color, symbol: "thermometer.medium")
     }
 
     var memoryCleaner: some View {
@@ -1195,11 +1185,17 @@ struct MiniList: View {
     var loading = false
     var onQuit: ((NSRunningApplication) -> Void)? = nil
     var onForceQuit: ((NSRunningApplication) -> Void)? = nil
+    /// Nhúng trong thẻ khác (MetricCard): bỏ tiêu đề và nền thẻ riêng.
+    var embedded = false
 
     var body: some View {
+        if embedded { content } else { content.frame(maxWidth: .infinity, alignment: .leading).cardFlat() }
+    }
+
+    var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(Theme.Font.label).foregroundStyle(Theme.Text.secondary).textCase(.uppercase)
-                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+            if !embedded { Text(title).font(Theme.Font.label).foregroundStyle(Theme.Text.secondary).textCase(.uppercase)
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8) }
             if rows.isEmpty {
                 HStack(spacing: 8) {
                     if loading { VSpinner(size: 14, lineWidth: 2) }
@@ -1212,16 +1208,16 @@ struct MiniList: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(r.title).font(.vt(size: 12.5, weight: .medium)).foregroundStyle(Theme.Text.primary).lineLimit(1).truncationMode(.middle)
                         if let f = r.fraction { MeterBar(value: f, color: r.tint, height: 3) }
-                    }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
                     Text(r.value).font(.vt(size: 12.5, weight: .semibold, design: .rounded)).monospacedDigit()
-                        .foregroundStyle(Theme.Text.primary).lineLimit(1).fixedSize()
+                        .foregroundStyle(Theme.Text.primary).lineLimit(1).frame(minWidth: 64, alignment: .trailing).fixedSize(horizontal: true, vertical: false)
                     if let app = r.app, let onQuit, let onForceQuit {
                         Menu {
                             Button(tr("Thoát ứng dụng")) { onQuit(app) }
                             Button(tr("Buộc thoát"), role: .destructive) { onForceQuit(app) }
                         } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Theme.Text.tertiary) }
                             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(tr("Thoát hoặc buộc thoát ứng dụng"))
-                    } else if onQuit != nil, r.fraction != nil {
+                    } else if onQuit != nil {
                         Color.clear.frame(width: 20, height: 1)   // chừa chỗ nút ✕ để cột giá trị luôn thẳng hàng
                     }
                 }
@@ -1230,6 +1226,57 @@ struct MiniList: View {
             }
             Color.clear.frame(height: 6)
         }
-        .frame(maxWidth: .infinity, alignment: .leading).cardFlat()
+    }
+}
+
+/// Thẻ một chỉ số: đầu thẻ (vòng đo · giá trị lớn · trạng thái · biểu đồ lịch sử) rồi danh sách mục liên quan ngay bên dưới.
+struct MetricCard: View {
+    let title: String
+    let value: String
+    let caption: String
+    let fraction: Double
+    var color: Color = Theme.Signal.base
+    var symbol: String
+    var status: (text: String, color: Color)? = nil
+    var history: [Double] = []
+    var listTitle: String = ""
+    var rows: [MiniList.Row] = []
+    var loading = false
+    var onQuit: ((NSRunningApplication) -> Void)? = nil
+    var onForceQuit: ((NSRunningApplication) -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Ring(segments: [.init(value: max(0.001, fraction), color: color), .init(value: max(0.0, 1 - fraction), color: .clear)], lineWidth: 6)
+                    Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(color)
+                }.frame(width: 50, height: 50)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Theme.Font.label).foregroundStyle(Theme.Text.secondary).textCase(.uppercase)
+                    Text(value).font(.vt(size: 22, weight: .bold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(Theme.Text.primary).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(caption).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 8) {
+                    if let status {
+                        HStack(spacing: 5) {
+                            Circle().fill(status.color).frame(width: 6, height: 6)
+                            Text(status.text).font(Theme.Font.label).foregroundStyle(Theme.Text.primary).lineLimit(1)
+                        }.padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(Color.white.opacity(0.10)))
+                    }
+                    if history.count > 1 { Sparkline(values: history, color: color).frame(width: 84, height: 22) }
+                }
+            }.padding(16)
+            Divider().overlay(Theme.Border.subtle)
+            if !listTitle.isEmpty {
+                Text(listTitle).font(Theme.Font.label).foregroundStyle(Theme.Text.tertiary).textCase(.uppercase)
+                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 2)
+            }
+            MiniList(title: listTitle, rows: rows, loading: loading, onQuit: onQuit, onForceQuit: onForceQuit, embedded: true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).cardFlat()
+        .accessibilityElement(children: .contain)
     }
 }

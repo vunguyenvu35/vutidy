@@ -121,6 +121,9 @@ final class AppState: ObservableObject {
     @Published var pinnedBarVisible = false
     @Published var snapshot: SystemSnapshot?
     @Published var cpuHistory: [Double] = []
+    @Published var memHistory: [Double] = []
+    @Published var gpuHistory: [Double] = []
+    @Published var tempHistory: [Double] = []
     @Published var netDownHistory: [Double] = []
     @Published var netUpHistory: [Double] = []
     /// Tổng dữ liệu đã tải/gửi từ lúc mở Vutidy (cộng dồn từ tốc độ mỗi lần đo).
@@ -505,6 +508,9 @@ final class AppState: ObservableObject {
         netDownHistory = Array((netDownHistory + [s.network.downBytesPerSec]).suffix(40))
         netUpHistory = Array((netUpHistory + [s.network.upBytesPerSec]).suffix(40))
         cpuHistory = Array((cpuHistory + [s.cpuLoad]).suffix(40))
+        memHistory = Array((memHistory + [1 - Double(s.memory.available) / Double(max(1, s.memory.total))]).suffix(40))
+        if let g = s.gpuLoad { gpuHistory = Array((gpuHistory + [g]).suffix(40)) }
+        if let t = s.cpuTemp { tempHistory = Array((tempHistory + [t]).suffix(40)) }
         cpuUserHistory = Array((cpuUserHistory + [s.cpuUser]).suffix(40))
         cpuSystemHistory = Array((cpuSystemHistory + [s.cpuSystem]).suffix(40))
         var ctx = SystemContext(disk: s.disk, battery: s.battery)
