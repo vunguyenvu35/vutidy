@@ -12,6 +12,8 @@ dev:
 	scripts/dev.sh
 
 build:
+	@# Tắt bản Vutidy đang chạy (app menu bar không có icon Dock) để lần mở sau chắc chắn là bản vừa build, không phải tiến trình cũ.
+	@pkill -x Vutidy 2>/dev/null || true
 	@for a in arm64 x86_64; do \
 		CONFIG=release ARCHS=$$a DIST_DIR=dist/$$a scripts/make-app.sh || exit 1; \
 	done
