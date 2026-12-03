@@ -274,15 +274,16 @@ struct OptimizationView: View {
         }
         let cards: [AnyView] = [
             AnyView(MetricCard(title: tr("Tải CPU"), value: "\(Int((s?.cpuLoad ?? 0) * 100))%",
-                               caption: cpuApps.first.map { trf("Cao nhất: %@", appName($0)) } ?? " ",
+                               caption: trf("Đang dùng %@ / %@ nhân", String(format: "%.1f", (s?.cpuLoad ?? 0) * Double(ProcessInfo.processInfo.activeProcessorCount)), "\(ProcessInfo.processInfo.activeProcessorCount)"),
                                fraction: s?.cpuLoad ?? 0, color: Theme.Info.base, symbol: "cpu", status: level(s?.cpuLoad ?? 0), history: state.cpuHistory,
                                listTitle: tr("Ngốn CPU nhiều nhất"), rows: cpuRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),
             AnyView(MetricCard(title: tr("Bộ nhớ"), value: mem.map { ByteFormat.string($0.available) + tr(" khả dụng") } ?? "—",
-                               caption: trf("Áp lực bộ nhớ: %@", pTitle), fraction: used, color: pColor, symbol: "memorychip",
+                               caption: mem.map { trf("Đã dùng %@ / tổng %@", ByteFormat.string($0.total - $0.available), ByteFormat.string($0.total)) } ?? " ", fraction: used, color: pColor, symbol: "memorychip",
                                status: (pTitle, pColor), history: state.memHistory,
                                listTitle: tr("Ngốn RAM nhiều nhất"), rows: memRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),
             AnyView(MetricCard(title: tr("Tải GPU"), value: gpuLoad.map { "\(Int($0 * 100))%" } ?? "—",
-                               caption: gpuLoad == nil ? tr("Không đọc được số liệu GPU") : (gpuTop.first.map { trf("Cao nhất: %@", $0.name) } ?? " "),
+                               caption: gpuLoad == nil ? tr("Không đọc được số liệu GPU")
+                                   : (GPUStats.coreCount.map { trf("Đang dùng %@ / %@ nhân GPU", String(format: "%.1f", (gpuLoad ?? 0) * Double($0)), "\($0)") } ?? " "),
                                fraction: gpuLoad ?? 0, color: (gpuLoad ?? 0) > 0.8 ? Theme.Review.base : Theme.Info.base, symbol: "display",
                                status: gpuLoad.map { level($0) }, history: state.gpuHistory,
                                listTitle: tr("Ngốn GPU nhiều nhất"), rows: gpuRows, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),

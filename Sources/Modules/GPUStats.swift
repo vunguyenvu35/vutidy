@@ -16,6 +16,18 @@ public final class GPUStats: @unchecked Sendable {
     private let lock = NSLock()
     private var last: (t: Date, ns: [Int32: UInt64])?
 
+    /// Số nhân GPU (Apple Silicon: `gpu-core-count`), nil nếu không đọc được (GPU rời/Intel).
+    public static let coreCount: Int? = {
+        var it: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &it) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(it) }
+        while case let svc = IOIteratorNext(it), svc != 0 {
+            defer { IOObjectRelease(svc) }
+            if let n = properties(svc)?["gpu-core-count"] as? NSNumber, n.intValue > 0 { return n.intValue }
+        }
+        return nil
+    }()
+
     public struct Reading: Sendable { public var utilization: Double?; public var processes: [GPUProcess] }
 
     public func sample() -> Reading {
