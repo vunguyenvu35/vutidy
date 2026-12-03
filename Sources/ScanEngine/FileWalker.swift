@@ -21,6 +21,7 @@ public enum FileWalker {
             var m = Metrics(); var seen = Set<InodeKey>()
             account(file: st, seen: &seen, m: &m, progress: progress)
             flush(&m, progress)
+            ScanCounter.add(m.files)
             return m
         }
         var total = Metrics()
@@ -43,7 +44,7 @@ public enum FileWalker {
                 account(file: cst, seen: &seen, m: &total, progress: progress)
             }
         }
-        if subdirs.isEmpty { closedir(dir); flush(&total, progress); return total }
+        if subdirs.isEmpty { closedir(dir); flush(&total, progress); ScanCounter.add(total.files); return total }
         let parts = UnsafeMutableBufferPointer<Metrics>.allocate(capacity: subdirs.count)
         parts.initialize(repeating: Metrics())
         defer { parts.deallocate() }
@@ -62,6 +63,7 @@ public enum FileWalker {
         closedir(dir)
         for m in parts { total.bytes += m.bytes; total.files += m.files }
         flush(&total, progress)
+        ScanCounter.add(total.files)
         return total
     }
 
@@ -234,4 +236,12 @@ public enum FileWalker {
         guard lstat(url.path, &st) == 0 else { return nil }
         return Date(timeIntervalSince1970: TimeInterval(st.st_atimespec.tv_sec))
     }
+}
+
+/// Tổng số file engine đã duyệt trong phiên này; UI lấy phần tăng thêm để cộng vào thống kê "đã quét".
+public enum ScanCounter {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var pending: Int64 = 0
+    public static func add(_ n: Int) { lock.lock(); pending += Int64(n); lock.unlock() }
+    public static func takeDelta() -> Int64 { lock.lock(); defer { lock.unlock() }; let d = pending; pending = 0; return d }
 }

@@ -1280,7 +1280,18 @@ struct MiniButtonStyle: ButtonStyle {
 /// Thanh cuộn mảnh dạng overlay: không có rãnh, chỉ một viên thuốc trắng mờ sáng lên khi rê chuột hoặc kéo.
 final class VTScroller: NSScroller {
     private var hovering = false
+    private var scrolling = false
+    private var hideWork: DispatchWorkItem?
     private var area: NSTrackingArea?
+
+    /// Gọi mỗi khi nội dung cuộn: hiện viên thuốc, rồi tự ẩn sau một lúc không cuộn.
+    func pulse() {
+        scrolling = true; needsDisplay = true
+        hideWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.scrolling = false; self?.needsDisplay = true }
+        hideWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: w)
+    }
 
     override class var isCompatibleWithOverlayScrollers: Bool { true }
     override class func scrollerWidth(for controlSize: NSControl.ControlSize, scrollerStyle: NSScroller.Style) -> CGFloat { 12 }
@@ -1289,7 +1300,8 @@ final class VTScroller: NSScroller {
 
     override func drawKnob() {
         let r = rect(for: .knob)
-        guard r.height > 0 else { return }
+        // Mặc định ẩn: chỉ hiện khi đang cuộn hoặc rê chuột vào mép thanh cuộn.
+        guard r.height > 0, hovering || scrolling else { return }
         let w: CGFloat = hovering ? 8 : 5
         let pill = NSRect(x: r.maxX - w - 3, y: r.minY + 2, width: w, height: max(24, r.height - 4))
         let alpha: CGFloat = hovering ? 0.55 : 0.30
@@ -1313,8 +1325,13 @@ private struct VTScrollerInstaller: NSViewRepresentable {
         DispatchQueue.main.async {
             guard let sv = v.enclosingScrollView, !(sv.verticalScroller is VTScroller) else { return }
             sv.scrollerStyle = .overlay
-            sv.verticalScroller = VTScroller()
+            let scroller = VTScroller()
+            sv.verticalScroller = scroller
             sv.autohidesScrollers = true
+            sv.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: sv.contentView, queue: .main) { [weak scroller] _ in
+                scroller?.pulse()
+            }
             sv.drawsBackground = false
         }
     }

@@ -80,7 +80,20 @@ final class AppState: ObservableObject {
         didSet { L10n.preference = language; pollSystem() }
     }
     @Published var mode: CleanMode = .quarantine
-    @Published var lastReport: CleanReport?
+    @Published var lastReport: CleanReport? {
+        didSet { if let r = lastReport { usage.record(r); usageStore.save(usage) } }   // mọi luồng dọn đều gán lastReport → một điểm ghi duy nhất
+    }
+    // Thống kê tích lũy cho panel Assistant.
+    let usageStore = UsageStore.shared
+    @Published var usage: UsageTotals = UsageStore.shared.load()
+    /// Cộng số file engine đã duyệt kể từ lần trước vào thống kê.
+    func syncUsageScan() {
+        let d = ScanCounter.takeDelta()
+        guard d > 0 else { return }
+        usage.filesScanned += d; usageStore.save(usage)
+    }
+    /// Một tác vụ cải thiện hiệu năng không đi qua báo cáo dọn dẹp (bảo trì, xóa cache RAM, buộc thoát app…).
+    func recordTask() { usage.tasks += 1; usageStore.save(usage) }
     /// Hàng đợi thông báo: cũ ở trên, mới nhất ở dưới cùng (góc phải-dưới).
     @Published var toasts: [AppToast] = []
     static let maxToasts = 4
@@ -216,6 +229,8 @@ final class AppState: ObservableObject {
     @Published var confirmRequest: ConfirmRequest?
     @Published var settingsOpen = false
     @Published var settingsPage: SettingsPage = .general
+    /// Panel đề xuất (nút Assistant ở góc trên phải).
+    @Published var assistantOpen = false { didSet { if assistantOpen { syncUsageScan() } } }
     @Published var paletteOpen = false {
         didSet { if paletteOpen { paletteQuery = ""; paletteIndex = 0 } }
     }
@@ -475,6 +490,7 @@ final class AppState: ObservableObject {
     }
 
     func pollSystem() {
+        syncUsageScan()
         pruneAlerts()
         ensureHealthMonitorRunning()
         let s = sysmon.sample()
@@ -535,6 +551,7 @@ final class AppState: ObservableObject {
             try await executor.quarantine.add(url, ruleID: "malware.\(f.code)", bytes: bytes)
             executor.audit.append(AuditRecord(date: Date(), action: "quarantine", path: path, bytes: bytes,
                                               ruleID: "malware.\(f.code)", mode: "malware", result: "done"))
+            usage.threatsRemoved += 1; usageStore.save(usage)
             removeMalwareFinding(f)
             notify(trf("Đã cách ly %@. Khôi phục tại Quarantine trong 7 ngày.", url.lastPathComponent))
         } catch {
@@ -778,6 +795,7 @@ final class AppState: ObservableObject {
     }
 
     func perform(_ a: RecommendationAction) {
+        assistantOpen = false
         switch a {
         case .openCleanup, .thinSnapshots: section = .maintenance
         case .openSpaceLens: section = .spaceLens
@@ -789,6 +807,9 @@ final class AppState: ObservableObject {
         case .openSmartScan: section = .smartScan
         case .openMalware: section = .malware
         case .openTrash: section = .trash
+        case .openExtensions: section = .extensions
+        case .openLargeFiles: section = .largeFiles
+        case .openDuplicates: section = .duplicates
         }
         showMainWindow()
     }

@@ -191,7 +191,7 @@ struct OptimizationView: View {
                        title: trf("Buộc thoát %@?", hungToKill?.name ?? ""),
                        message: tr("Dữ liệu chưa lưu trong ứng dụng này sẽ mất."),
                        confirmTitle: tr("Buộc thoát"), destructive: true, symbol: "v.warn") {
-            if let a = hungToKill { HungApps.forceQuit(a) }
+            if let a = hungToKill { HungApps.forceQuit(a); state.recordTask() }
             hungToKill = nil
             Task { try? await Task.sleep(nanoseconds: 800_000_000); hungApps = HungApps.list() }
         }
@@ -277,7 +277,7 @@ struct OptimizationView: View {
                 Task {
                     purging = true
                     let r = await Optimization.purgeMemory()
-                    if r.ok { state.notify(tr("Đã xóa cache bộ nhớ")) } else { state.notify(trf("Lỗi: %@", r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)), .error) }
+                    if r.ok { state.recordTask(); state.notify(tr("Đã xóa cache bộ nhớ")) } else { state.notify(trf("Lỗi: %@", r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)), .error) }
                     purging = false; state.pollSystem()
                 }
             } label: { Text(purging ? tr("Đang chạy…") : tr("Xóa cache (purge)")) }
@@ -608,7 +608,7 @@ struct MaintenanceView: View {
         let r = await Maintenance.run(t)
         output[t.id] = r.ok ? (r.stdout.isEmpty ? tr("Hoàn tất.") : String(r.stdout.suffix(600))) : trf("Lỗi (%@): %@", "\(r.status)", "\(r.stderr.prefix(300))")
         running = nil
-        if r.ok { state.notify(trf("%@: hoàn tất", t.title)) } else { state.notify(trf("%@: thất bại", t.title), .error) }
+        if r.ok { state.recordTask(); state.notify(trf("%@: hoàn tất", t.title)) } else { state.notify(trf("%@: thất bại", t.title), .error) }
         snapshots = await Maintenance.localSnapshots()
         state.pollSystem()
     }

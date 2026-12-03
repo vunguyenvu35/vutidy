@@ -28,6 +28,8 @@ struct RootView: View {
                             .padding(.horizontal, 28).padding(.bottom, 20).padding(.top, 32)
                             .vtScroller()
                         }
+                        // Panel Assistant nổi lên trên và chừa một khe 12pt bên phải: ẩn thanh cuộn của trang phía sau để nó không lộ ra ở khe đó.
+                        .scrollIndicators(state.assistantOpen ? .hidden : .automatic)
                     }
                 }
             }
@@ -39,7 +41,7 @@ struct RootView: View {
         .overlay(alignment: .topLeading) {
             // Dải tiêu đề phía trên vùng nội dung: kéo cửa sổ, double-click để phóng to/thu nhỏ.
             // NSView thật luôn thắng hit-test so với nút SwiftUI, nên tắt khi có lớp phủ (Settings phóng to đặt nút ✕ ngay dưới dải này).
-            TitleBarArea().frame(height: 28).padding(.leading, Theme.Layout.sidebarColumn)
+            TitleBarArea().frame(height: 28).padding(.leading, Theme.Layout.sidebarColumn).padding(.trailing, 150)   // chừa chỗ nút Assistant (NSView thắng hit-test nút SwiftUI)
                 .allowsHitTesting(!state.settingsOpen && !state.paletteOpen && state.confirmRequest == nil)
         }
         .overlay(alignment: .bottom) {
@@ -49,7 +51,10 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: state.fdaGuideOpen)
+        .overlay(alignment: .topTrailing) { AssistantButton().padding(.top, 7).padding(.trailing, 18) }
         .overlay(alignment: .bottomTrailing) { ToastStack() }
+        .overlay { if state.assistantOpen { AssistantPanel() } }
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: state.assistantOpen)
         .overlay { if state.settingsOpen { SettingsOverlay() } }
         .overlay { if state.paletteOpen { CommandPalette() } }
         .overlay { if let req = state.confirmRequest { ConfirmDialogView(request: req) } }

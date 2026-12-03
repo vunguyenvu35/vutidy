@@ -191,6 +191,9 @@ struct PopoverView: View {
         case .runDeepScan, .openMalware: return Page.protection.palette.glow
         case .openSmartScan: return Page.smartScan.palette.glow
         case .openTrash: return Page.trash.palette.glow
+        case .openExtensions: return Page.extensions.palette.glow
+        case .openLargeFiles: return Page.largeFiles.palette.glow
+        case .openDuplicates: return Page.duplicates.palette.glow
         }
     }
 

@@ -4,6 +4,7 @@ import CoreKit
 public enum RecommendationAction: Sendable, Hashable {
     case openCleanup, openSpaceLens, openDevJunk, openUpdater, openUninstaller, openOptimization, openBattery, runDeepScan, thinSnapshots
     case openSmartScan, openMalware, openTrash
+    case openExtensions, openLargeFiles, openDuplicates
 }
 
 public struct Recommendation: Identifiable, Sendable, Hashable {
@@ -15,6 +16,13 @@ public struct Recommendation: Identifiable, Sendable, Hashable {
     public let action: RecommendationAction
     /// Mức độ nghiêm trọng khi đề xuất — dùng để hiện lại thẻ đã ẩn nếu xấu đi đáng kể.
     public let severity: Double
+    /// Dòng mô tả ngắn dưới tiêu đề (panel Assistant). Rỗng = chỉ hiện tiêu đề.
+    public var detail: String = ""
+    public init(id: String, priority: Int, icon: String, title: String, actionTitle: String,
+                action: RecommendationAction, severity: Double = 0, detail: String = "") {
+        self.id = id; self.priority = priority; self.icon = icon; self.title = title
+        self.actionTitle = actionTitle; self.action = action; self.severity = severity; self.detail = detail
+    }
 }
 
 public struct SystemContext: Sendable {
@@ -122,7 +130,23 @@ public struct DefaultRecommendations: RecommendationProvider {
             r.append(.init(id: "battery-health", priority: 55, icon: "battery.25", title: trf("Sức khỏe pin %@%%.", "\(Int(h * 100))"),
                            actionTitle: "Xem pin", action: .openBattery, severity: 1 - h))
         }
-        return r
+        let details: [String: String] = [
+            "purgeable": tr("Dung lượng macOS có thể tự lấy lại, như snapshot Time Machine cục bộ."),
+            "disk-low": tr("Ổ đĩa gần đầy làm máy chậm và cập nhật dễ lỗi. Xem thứ gì đang chiếm chỗ."),
+            "memory-pressure": tr("Đóng bớt app nặng RAM để máy mượt hơn."),
+            "deep-scan": tr("Kiểm tra các mục tự khởi động và file lạ có thể là mối đe dọa."),
+            "smart-scan": tr("Một lượt quét rác, rác lập trình và tối ưu."),
+            "privacy-review": tr("Kiểm tra app nào được cấp quyền nhạy cảm."),
+            "trash-full": tr("Dọn Thùng rác để lấy lại dung lượng."),
+            "junk": tr("Rác hệ thống và cache an toàn để dọn."),
+            "dev-junk": tr("Cache và dữ liệu tạm của công cụ lập trình."),
+            "updates": tr("Bản mới thường có sửa lỗi và vá bảo mật."),
+            "unused-apps": tr("Gỡ app bạn lâu không dùng để lấy lại chỗ."),
+            "login-items": tr("Bớt mục tự chạy giúp máy khởi động nhanh hơn."),
+            "battery-drain": tr("Một app đang dùng nhiều CPU nên pin tụt nhanh."),
+            "battery-health": tr("Pin đã chai; xem chi tiết và cách giữ pin."),
+        ]
+        return r.map { var x = $0; if x.detail.isEmpty, let d = details[x.id] { x.detail = d }; return x }
     }
 }
 
