@@ -336,10 +336,11 @@ struct OptimizationView: View {
     func appName(_ g: Optimization.AppMemory) -> String { owningApp(g.id)?.localizedName ?? g.name }
 
     var cpuRows: [MiniList.Row] {
-        let peak = max(1, cpuApps.first?.cpu ?? 1)
+        let peak = max(1, Optimization.machinePercent(cpuApps.first?.cpu ?? 1))
         return cpuApps.prefix(5).map { g in
             .init(id: "c\(g.id)", icon: owningApp(g.id)?.icon ?? NSRunningApplication(processIdentifier: g.id)?.icon, symbol: "terminal.fill",
-                  title: appName(g), value: String(format: "%.1f%%", g.cpu), fraction: g.cpu / peak, tint: g.cpu > 50 ? Theme.Review.base : Theme.Info.base,
+                  title: appName(g), value: String(format: "%.1f%%", Optimization.machinePercent(g.cpu)), fraction: Optimization.machinePercent(g.cpu) / peak,
+                  tint: Optimization.machinePercent(g.cpu) > 50 ? Theme.Review.base : Theme.Info.base,
                   app: quittableApp(g.id))
         }
     }
@@ -375,7 +376,7 @@ struct OptimizationView: View {
         // Nguồn nhiệt: tiến trình dùng CPU nhiều nhất là thủ phạm chính làm máy nóng.
         for g in cpuApps.prefix(2) {
             rows.append(.init(id: "h\(g.id)", icon: owningApp(g.id)?.icon, symbol: "flame.fill",
-                              title: appName(g), value: String(format: "%.1f%%", g.cpu), fraction: nil, tint: Theme.orange, app: quittableApp(g.id)))
+                              title: appName(g), value: String(format: "%.1f%%", Optimization.machinePercent(g.cpu)), fraction: nil, tint: Theme.orange, app: quittableApp(g.id)))
         }
         return rows
     }
@@ -407,7 +408,7 @@ struct OptimizationView: View {
                     let on = isOn(e)
                     ListRow(title: e.app.localizedName ?? e.g.name,
                             subtitle: ByteFormat.string(e.g.footprint) + (e.g.processCount > 1 ? " · " + trf("%@ tiến trình", "\(e.g.processCount)") : "")
-                                + (e.busy ? " · " + trf("đang bận (CPU %@%%)", "\(Int(e.g.cpu))") : ""),
+                                + (e.busy ? " · " + trf("đang bận (CPU %@%%)", "\(Int(Optimization.machinePercent(e.g.cpu)))") : ""),
                             showDivider: idx < list.count - 1, leading: {
                         AppIconView(image: e.app.icon, fallback: "app.fill", size: 34)
                     }, trailing: {
@@ -460,11 +461,11 @@ struct OptimizationView: View {
 
     func processRow(_ c: Optimization.Consumer, last: Bool) -> some View {
         let app = NSRunningApplication(processIdentifier: c.id)
-        let peak = max(100.0, consumers.first?.cpu ?? 100)
+        let peak = 100.0
         let ramPeak = Double(max(1, memConsumers.first?.rssBytes ?? 1))
         let ram = sortMode == .ram
         return ListRow(title: processName(c),
-                       subtitle: ram ? String(format: "CPU %.1f%%", c.cpu) : ByteFormat.string(c.rssBytes), showDivider: !last, leading: {
+                       subtitle: ram ? String(format: "CPU %.1f%%", Optimization.machinePercent(c.cpu)) : ByteFormat.string(c.rssBytes), showDivider: !last, leading: {
             AppIconView(image: app?.icon, fallback: "terminal.fill", size: 34)
         }, trailing: {
             // Cột nút (nếu có) → thanh đo → phần trăm: phần trăm luôn nằm sát mép phải thẻ, mọi dòng thẳng hàng.
@@ -476,9 +477,9 @@ struct OptimizationView: View {
                     } label: { Image(systemName: "xmark") }
                         .buttonStyle(IconButtonStyle(diameter: 26)).help(tr("Thoát ứng dụng"))
                 } else { Color.clear.frame(width: 26, height: 26) }
-                MeterBar(value: ram ? Double(c.rssBytes) / ramPeak : c.cpu / peak,
-                         color: ram ? Theme.orange : (c.cpu > 50 ? Theme.Review.base : Theme.Info.base), height: 8).frame(width: 140)
-                Text(ram ? ByteFormat.string(c.rssBytes) : String(format: "%.1f%%", c.cpu)).font(.vt(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
+                MeterBar(value: ram ? Double(c.rssBytes) / ramPeak : Optimization.machinePercent(c.cpu) / peak,
+                         color: ram ? Theme.orange : (Optimization.machinePercent(c.cpu) > 50 ? Theme.Review.base : Theme.Info.base), height: 8).frame(width: 140)
+                Text(ram ? ByteFormat.string(c.rssBytes) : String(format: "%.1f%%", Optimization.machinePercent(c.cpu))).font(.vt(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(Theme.Text.primary).frame(width: 70, alignment: .trailing)
             }
         })

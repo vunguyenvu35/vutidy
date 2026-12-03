@@ -320,8 +320,8 @@ private struct DetailPanelView: View {
                     AppIconView(image: r.1.icon, fallback: "terminal.fill", size: 26)
                     Text(r.1.localizedName ?? r.0.name).font(.vt(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(String(format: "%.1f", r.0.cpu)).font(.vt(size: 12.5, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(r.0.cpu >= 20 ? Theme.Review.base : Theme.Text.secondary)
+                    Text(String(format: "%.1f%%", Optimization.machinePercent(r.0.cpu))).font(.vt(size: 12.5, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(Optimization.machinePercent(r.0.cpu) >= 20 ? Theme.Review.base : Theme.Text.secondary)
                     Group {
                         if canQuit {
                             Button(tr("Thoát")) { r.1.terminate(); Task { try? await Task.sleep(nanoseconds: 1_500_000_000); await reload() } }

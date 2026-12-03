@@ -17,6 +17,10 @@ public struct LaunchItem: Identifiable, Sendable, Hashable {
 }
 
 public enum Optimization {
+    /// `ps` báo %CPU theo từng nhân (tối đa 100 × số nhân). Đổi về thang 0–100% của cả máy để khớp mức "Tải CPU".
+    public static func machinePercent(_ perCore: Double) -> Double {
+        min(100, perCore / Double(max(1, ProcessInfo.processInfo.activeProcessorCount)))
+    }
     static let dirs: [(String, LaunchItem.Scope)] = [
         ("~/Library/LaunchAgents", .userAgent), ("/Library/LaunchAgents", .systemAgent), ("/Library/LaunchDaemons", .daemon),
     ]
