@@ -9,6 +9,17 @@ public enum ByteFormat {
         if bytes <= 0 { return "0 KB" }
         return f.string(fromByteCount: bytes)
     }
+
+    /// RAM: macOS tính theo GiB (1024) và gọi là "GB" — máy 48 GB có 51.539.607.552 byte,
+    /// nên dùng đơn vị thập phân sẽ hiện nhầm thành 51,5 GB.
+    public static func memory(_ bytes: Int64) -> String {
+        let f = ByteCountFormatter()
+        f.countStyle = .memory
+        f.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
+        f.zeroPadsFractionDigits = false
+        if bytes <= 0 { return "0 KB" }
+        return f.string(fromByteCount: bytes)
+    }
 }
 
 /// Các vị trí lưu dữ liệu của app. Có thể trỏ sang thư mục tạm khi test.

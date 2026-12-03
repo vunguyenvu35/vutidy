@@ -158,12 +158,12 @@ private struct DetailPanelView: View {
         let ptext: String = pressure == .normal ? tr("Bình thường") : (pressure == .warning ? tr("Cao") : tr("Rất cao"))
         let pnote: String = pressure == .normal ? tr("Chưa cần dọn bộ nhớ.") : (pressure == .warning ? tr("Nên thoát bớt app không cần.") : tr("Hãy thoát app ngay."))
         return VStack(alignment: .leading, spacing: 12) {
-            overview(parts: parts.map { (Double($0.1) / total, $0.2) }, value: m.map { ByteFormat.string($0.available) } ?? "—",
-                     caption: tr("khả dụng"), legend: parts.map { ($0.0, ByteFormat.string($0.1), $0.2) },
-                     footer: (tr("Tổng"), ByteFormat.string(m?.total ?? 0)))
+            overview(parts: parts.map { (Double($0.1) / total, $0.2) }, value: m.map { ByteFormat.memory($0.available) } ?? "—",
+                     caption: tr("khả dụng"), legend: parts.map { ($0.0, ByteFormat.memory($0.1), $0.2) },
+                     footer: (tr("Tổng"), ByteFormat.memory(m?.total ?? 0)))
             HStack(spacing: 10) {
                 statCard(tr("Áp lực"), badge: ptext, badgeColor: pc, meter: usedFraction, meterColor: pc, note: pnote)
-                statCard(tr("Tệp swap"), badge: ByteFormat.string(m?.swapUsed ?? 0), badgeColor: Theme.Text.primary, meter: nil, meterColor: .clear,
+                statCard(tr("Tệp swap"), badge: ByteFormat.memory(m?.swapUsed ?? 0), badgeColor: Theme.Text.primary, meter: nil, meterColor: .clear,
                          note: tr("Phần ổ đĩa dùng thay RAM khi bị đầy."))
             }
             consumers
@@ -203,7 +203,7 @@ private struct DetailPanelView: View {
             AppIconView(image: app?.icon, fallback: "terminal.fill", size: 26)
             Text(a.name).font(.vt(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
             Spacer(minLength: 8)
-            Text(ByteFormat.string(a.footprint)).font(.vt(size: 12.5, weight: .semibold)).monospacedDigit()
+            Text(ByteFormat.memory(a.footprint)).font(.vt(size: 12.5, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(heavy ? Theme.Review.base : Theme.Text.secondary)
             Group {
                 if canQuit {

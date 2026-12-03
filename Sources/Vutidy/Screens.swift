@@ -277,8 +277,8 @@ struct OptimizationView: View {
                                caption: trf("Đang dùng %@ / %@ nhân", String(format: "%.1f", (s?.cpuLoad ?? 0) * Double(ProcessInfo.processInfo.activeProcessorCount)), "\(ProcessInfo.processInfo.activeProcessorCount)"),
                                fraction: s?.cpuLoad ?? 0, color: Theme.Info.base, symbol: "cpu", status: level(s?.cpuLoad ?? 0), history: state.cpuHistory,
                                listTitle: tr("Ngốn CPU nhiều nhất"), rows: cpuRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),
-            AnyView(MetricCard(title: tr("Bộ nhớ"), value: mem.map { ByteFormat.string($0.available) + tr(" khả dụng") } ?? "—",
-                               caption: mem.map { trf("Đã dùng %@ / tổng %@", ByteFormat.string($0.total - $0.available), ByteFormat.string($0.total)) } ?? " ", fraction: used, color: pColor, symbol: "memorychip",
+            AnyView(MetricCard(title: tr("Bộ nhớ"), value: mem.map { ByteFormat.memory($0.available) + tr(" khả dụng") } ?? "—",
+                               caption: mem.map { trf("Đã dùng %@ / tổng %@", ByteFormat.memory($0.total - $0.available), ByteFormat.memory($0.total)) } ?? " ", fraction: used, color: pColor, symbol: "memorychip",
                                status: (pTitle, pColor), history: state.memHistory,
                                listTitle: tr("Ngốn RAM nhiều nhất"), rows: memRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })),
             AnyView(MetricCard(title: tr("Tải GPU"), value: gpuLoad.map { "\(Int($0 * 100))%" } ?? "—",
@@ -350,7 +350,7 @@ struct OptimizationView: View {
         let peak = Double(max(1, appMem.first?.footprint ?? 1))
         return appMem.prefix(5).map { g in
             .init(id: "m\(g.id)", icon: owningApp(g.id)?.icon ?? NSRunningApplication(processIdentifier: g.id)?.icon, symbol: "app.fill",
-                  title: owningApp(g.id)?.localizedName ?? g.name, value: ByteFormat.string(g.footprint), fraction: Double(g.footprint) / peak, tint: Theme.orange,
+                  title: owningApp(g.id)?.localizedName ?? g.name, value: ByteFormat.memory(g.footprint), fraction: Double(g.footprint) / peak, tint: Theme.orange,
                   app: quittableApp(g.id))
         }
     }
@@ -408,7 +408,7 @@ struct OptimizationView: View {
                 ForEach(Array(list.enumerated()), id: \.element.id) { idx, e in
                     let on = isOn(e)
                     ListRow(title: e.app.localizedName ?? e.g.name,
-                            subtitle: ByteFormat.string(e.g.footprint) + (e.g.processCount > 1 ? " · " + trf("%@ tiến trình", "\(e.g.processCount)") : "")
+                            subtitle: ByteFormat.memory(e.g.footprint) + (e.g.processCount > 1 ? " · " + trf("%@ tiến trình", "\(e.g.processCount)") : "")
                                 + (e.busy ? " · " + trf("đang bận (CPU %@%%)", "\(Int(Optimization.machinePercent(e.g.cpu)))") : ""),
                             showDivider: idx < list.count - 1, leading: {
                         AppIconView(image: e.app.icon, fallback: "app.fill", size: 34)
@@ -420,7 +420,7 @@ struct OptimizationView: View {
                     })
                 }
                 HStack {
-                    Text(trf("Có thể lấy lại khoảng %@", ByteFormat.string(total))).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary)
+                    Text(trf("Có thể lấy lại khoảng %@", ByteFormat.memory(total))).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary)
                     Spacer()
                     Button {
                         let apps = chosen.map(\.app)
@@ -466,7 +466,7 @@ struct OptimizationView: View {
         let ramPeak = Double(max(1, memConsumers.first?.rssBytes ?? 1))
         let ram = sortMode == .ram
         return ListRow(title: processName(c),
-                       subtitle: ram ? String(format: "CPU %.1f%%", Optimization.machinePercent(c.cpu)) : ByteFormat.string(c.rssBytes), showDivider: !last, leading: {
+                       subtitle: ram ? String(format: "CPU %.1f%%", Optimization.machinePercent(c.cpu)) : ByteFormat.memory(c.rssBytes), showDivider: !last, leading: {
             AppIconView(image: app?.icon, fallback: "terminal.fill", size: 34)
         }, trailing: {
             // Cột nút (nếu có) → thanh đo → phần trăm: phần trăm luôn nằm sát mép phải thẻ, mọi dòng thẳng hàng.
@@ -480,7 +480,7 @@ struct OptimizationView: View {
                 } else { Color.clear.frame(width: 26, height: 26) }
                 MeterBar(value: ram ? Double(c.rssBytes) / ramPeak : Optimization.machinePercent(c.cpu) / peak,
                          color: ram ? Theme.orange : (Optimization.machinePercent(c.cpu) > 50 ? Theme.Review.base : Theme.Info.base), height: 8).frame(width: 140)
-                Text(ram ? ByteFormat.string(c.rssBytes) : String(format: "%.1f%%", Optimization.machinePercent(c.cpu))).font(.vt(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(ram ? ByteFormat.memory(c.rssBytes) : String(format: "%.1f%%", Optimization.machinePercent(c.cpu))).font(.vt(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(Theme.Text.primary).frame(width: 70, alignment: .trailing)
             }
         })
@@ -505,7 +505,7 @@ struct OptimizationView: View {
     func intelRow(_ g: IntelGroup, last: Bool) -> some View {
         let running = g.pids.compactMap { NSRunningApplication(processIdentifier: $0) }.first { $0.activationPolicy == .regular }
         return ListRow(title: g.name,
-                       subtitle: ByteFormat.string(g.rssBytes) + (g.processCount > 1 ? " · " + trf("%@ tiến trình", "\(g.processCount)") : ""),
+                       subtitle: ByteFormat.memory(g.rssBytes) + (g.processCount > 1 ? " · " + trf("%@ tiến trình", "\(g.processCount)") : ""),
                        showDivider: !last, leading: {
             AppIconView(image: AppLookup.icon(forAppAt: g.appURL), fallback: "terminal.fill", size: 34)
         }, trailing: {

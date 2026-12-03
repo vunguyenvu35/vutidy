@@ -391,7 +391,7 @@ struct PopoverView: View {
         let used = m.map { 1 - Double($0.available) / Double(max(1, $0.total)) } ?? 0
         let c: Color = (m?.pressure ?? .normal) == .normal ? Color.white.opacity(0.9) : ((m?.pressure ?? .normal) == .warning ? Theme.Review.base : Theme.danger)
         return tile(tr("Bộ nhớ"), symbol: "v.ram", tint: Page.optimization.palette.glow,
-                    value: m.map { ByteFormat.string($0.available) + tr(" khả dụng") } ?? "—",
+                    value: m.map { ByteFormat.memory($0.available) + tr(" khả dụng") } ?? "—",
                     middleHeight: 24, go: { PopoverDetailPanel.shared.show(.memory, state: state) }) {
             meterWithFreeUp(MeterBar(value: used, color: c, height: 5), kind: .memory)
         }

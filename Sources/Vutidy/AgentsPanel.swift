@@ -32,7 +32,7 @@ struct AgentsPanel: View {
     // MARK: Agents
 
     var summary: String {
-        let mem = ByteFormat.string(agents.reduce(0) { $0 + $1.footprint })
+        let mem = ByteFormat.memory(agents.reduce(0) { $0 + $1.footprint })
         let flagged = state.smart?.flaggedAgents.count ?? 0
         var s = trf("%@ tiến trình · %@", "\(agents.count)", mem)
         if flagged > 0 { s += " · " + trf("%@ đáng ngờ", "\(flagged)") }
@@ -97,7 +97,7 @@ struct AgentsPanel: View {
             }
             Spacer(minLength: 8)
             Text(String(format: "%.0f%%", a.cpu)).font(Theme.Font.caption).monospacedDigit().foregroundStyle(Theme.Text.secondary)
-            Text(ByteFormat.string(a.footprint)).font(.vt(size: 13, weight: .semibold)).monospacedDigit()
+            Text(ByteFormat.memory(a.footprint)).font(.vt(size: 13, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(Theme.Text.primary).frame(width: 78, alignment: .trailing)
             if a.canTerminate {
                 Button(tr("Kết thúc")) { ask(a) }.buttonStyle(SecondaryButtonStyle())
