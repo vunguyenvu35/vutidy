@@ -681,7 +681,7 @@ struct ProtectionView: View {
                             }
                         }
                         if showPayload, let p = state.protectionAIPayload {
-                            ScrollView { Text(p).font(Theme.Font.mono).foregroundStyle(Theme.Text.secondary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                            ScrollView { Text(p).font(Theme.Font.mono).foregroundStyle(Theme.Text.secondary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).vtScroller() }
                                 .frame(maxHeight: 180).padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.18)))
                         }
                     }

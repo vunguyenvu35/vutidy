@@ -6,31 +6,58 @@ import Modules
 struct AssistantButton: View {
     @EnvironmentObject var state: AppState
     @ViewState private var hover = false
+    /// Đầy đủ (chấm + chữ) hay thu gọn (chỉ chấm). Tự thu gọn sau một lúc không rê chuột vào; rê vào hoặc mở panel thì bung lại.
+    @ViewState private var expanded = true
+    @ViewState private var collapseWork: DispatchWorkItem?
+
+    private static let idleDelay: TimeInterval = 4
 
     var body: some View {
         let lit = !state.recommendations.isEmpty
         let accent = Color(hex: 0x8FD3FF)
+        let open = hover || state.assistantOpen
         Button { state.assistantOpen.toggle() } label: {
-            HStack(spacing: 8) {
-                // "● ·": chấm chính có quầng sáng khi có đề xuất, chấm phụ nhỏ bên cạnh.
+            HStack(spacing: expanded ? 8 : 0) {
+                // "● ·": chấm chính có quầng sáng khi có đề xuất, chấm phụ nhỏ bên cạnh. Khi thu gọn vẫn còn để nhận ra có đề xuất.
                 HStack(spacing: 4) {
                     Circle().fill(lit ? accent : Color.white.opacity(0.35)).frame(width: 9, height: 9)
                         .shadow(color: lit ? accent.opacity(0.9) : .clear, radius: 5)
                     Circle().fill((lit ? accent : Color.white.opacity(0.35)).opacity(0.6)).frame(width: 4, height: 4)
                 }
-                Text(tr("Trợ lý")).font(.vt(size: 13, weight: .semibold)).foregroundStyle(lit ? accent : Theme.Text.primary.opacity(0.85))
+                if expanded {
+                    Text(tr("Trợ lý")).font(.vt(size: 13, weight: .semibold)).foregroundStyle(lit ? accent : Theme.Text.primary.opacity(0.85))
+                        .fixedSize().transition(.opacity)
+                }
             }
-            .padding(.horizontal, 14).frame(height: 28)
-            .background(Capsule().fill(LinearGradient(colors: [Color.black.opacity(hover || state.assistantOpen ? 0.46 : 0.34),
-                                                                 Color.black.opacity(hover || state.assistantOpen ? 0.36 : 0.26)],
+            .padding(.horizontal, expanded ? 14 : 11).frame(height: 28)
+            .background(Capsule().fill(LinearGradient(colors: [Color.black.opacity(open ? 0.46 : 0.34), Color.black.opacity(open ? 0.36 : 0.26)],
                                                       startPoint: .top, endPoint: .bottom)))
             .overlay(Capsule().strokeBorder(Color.white.opacity(hover ? 0.28 : 0.16)))
             .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
             .animation(.easeOut(duration: 0.12), value: hover)
+            .animation(state.reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: expanded)
         }
-        .buttonStyle(PlainPointerStyle()).onHover { hover = $0 }
+        .buttonStyle(PlainPointerStyle())
+        .onHover { inside in
+            hover = inside
+            if inside { expand() } else { scheduleCollapse() }
+        }
+        .onAppear { scheduleCollapse() }
+        .onReceive(state.$assistantOpen) { isOpen in if isOpen { expand() } else { scheduleCollapse() } }
         .help(tr("Mở trợ lý"))
         .accessibilityLabel(tr("Trợ lý"))
+    }
+
+    private func expand() {
+        collapseWork?.cancel()
+        if !expanded { expanded = true }
+    }
+
+    private func scheduleCollapse() {
+        collapseWork?.cancel()
+        let work = DispatchWorkItem { if !hover && !state.assistantOpen { expanded = false } }
+        collapseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.idleDelay, execute: work)
     }
 }
 

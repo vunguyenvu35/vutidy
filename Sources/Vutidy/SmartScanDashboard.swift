@@ -49,8 +49,14 @@ struct SmartScanDashboard: View {
         return state.smart == nil ? .idle : .done
     }
     var cleanable: Int64 { state.smart?.cleanableBytes ?? 0 }
+    /// Lần mở đầu: hero thành lời chào, kèm thẻ Thiết lập nhanh. Hết khi bấm "Để sau" hoặc bắt đầu quét.
+    var welcome: Bool { state.welcomeOpen && phase == .idle }
 
     var body: some View {
+        if welcome { WelcomeStage() } else { standard }
+    }
+
+    var standard: some View {
         VStack(alignment: .leading, spacing: 24) {
             header
             ViewThatFits(in: .horizontal) {

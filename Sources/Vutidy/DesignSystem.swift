@@ -1294,6 +1294,13 @@ final class VTScroller: NSScroller {
     }
 
     override class var isCompatibleWithOverlayScrollers: Bool { true }
+    /// Luôn là overlay: khi macOS đặt "Luôn hiện thanh cuộn" (hoặc có chuột), AppKit ép về kiểu legacy có rãnh và viên cuộn luôn hiện.
+    override var scrollerStyle: NSScroller.Style { get { .overlay } set {} }
+    /// Chỉ vẽ khi rê chuột hoặc đang cuộn — kể cả khi hệ thống đòi hiện thanh cuộn thường trực.
+    override func draw(_ dirtyRect: NSRect) {
+        guard hovering || scrolling else { return }
+        super.draw(dirtyRect)
+    }
     override class func scrollerWidth(for controlSize: NSControl.ControlSize, scrollerStyle: NSScroller.Style) -> CGFloat { 12 }
 
     override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
@@ -1323,8 +1330,9 @@ private struct VTScrollerInstaller: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView(frame: .zero) }
     func updateNSView(_ v: NSView, context: Context) {
         DispatchQueue.main.async {
-            guard let sv = v.enclosingScrollView, !(sv.verticalScroller is VTScroller) else { return }
+            guard let sv = v.enclosingScrollView else { return }
             sv.scrollerStyle = .overlay
+            guard !(sv.verticalScroller is VTScroller) else { return }
             let scroller = VTScroller()
             sv.verticalScroller = scroller
             sv.autohidesScrollers = true
@@ -1333,6 +1341,10 @@ private struct VTScrollerInstaller: NSViewRepresentable {
                 scroller?.pulse()
             }
             sv.drawsBackground = false
+            // Đổi cài đặt "Hiển thị thanh cuộn" của macOS (hoặc cắm/rút chuột) làm AppKit đặt lại kiểu thanh cuộn: giữ nguyên overlay.
+            NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main) { [weak sv] _ in
+                sv?.scrollerStyle = .overlay
+            }
         }
     }
 }

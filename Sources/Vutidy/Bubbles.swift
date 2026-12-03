@@ -1,6 +1,8 @@
 import SwiftUI
 import CoreKit
 import ScanEngine
+import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Bố cục bong bóng (circle packing bằng thư giãn lực đẩy)
 
@@ -163,45 +165,23 @@ struct BubbleChart: View {
     @ViewBuilder
     func bubbleView(_ b: Bubble, maxSize: Double) -> some View {
         let r = b.radius
-        let t = (Double(b.node.size) / max(1, maxSize)).squareRoot()
-        let color = b.node.isAggregate ? Color(hex: 0x7D8796) : BubbleColor.heat(t)
+        let pal = Page.spaceLens.palette
+        let color = pal.glow
         let status = b.node.isAggregate ? BubbleStatus.normal : BubbleStatus.of(b.node)
         let isHover = hovered == b.id
         let dim = hovered != nil && !isHover
         let selected = selection?.id == b.id
 
         ZStack {
-            // Thân bóng: trong mờ ở giữa, đậm dần ra mép như bong bóng thủy tinh.
-            Circle().fill(RadialGradient(colors: [color.mixed(with: .white, 0.18).opacity(0.55), color.opacity(0.78), color.mixed(with: .black, 0.30).opacity(0.95)],
-                                         center: UnitPoint(x: 0.42, y: 0.38), startRadius: r * 0.05, endRadius: r * 1.05))
-            // Ánh sáng phản xạ ở đáy (caustic).
-            Circle().fill(RadialGradient(colors: [color.mixed(with: .white, 0.55).opacity(0.55), .clear],
-                                         center: UnitPoint(x: 0.68, y: 0.88), startRadius: 0, endRadius: r * 0.75))
-                .mask(Circle())
-            // Vành sáng mỏng.
-            Circle().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.85), Color.white.opacity(0.10), Color.white.opacity(0.35)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: max(1, min(2.2, r * 0.05)))
-            // Điểm sáng bóng (specular) góc trên trái.
-            Ellipse().fill(LinearGradient(colors: [Color.white.opacity(0.85), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
-                .frame(width: r * 0.62, height: r * 0.30)
-                .rotationEffect(.degrees(-28))
-                .offset(x: -r * 0.36, y: -r * 0.55)
-                .blur(radius: r * 0.02)
-            if r > 18 {
-                Circle().fill(Color.white.opacity(0.7)).frame(width: r * 0.10, height: r * 0.10).offset(x: r * 0.52, y: r * 0.46).blur(radius: 0.6)
+            // Thân bóng kính mờ một tông màu (theo bảng màu trang Space Lens), sáng dần về góc trên trái. Không còn thang màu theo dung lượng:
+            // kích thước đã nói lên dung lượng, màu chỉ dành cho trạng thái (vòng chấm) và lựa chọn (vòng hồng).
+            Circle().fill(LinearGradient(colors: [Color.white.opacity(0.24), pal.glow.opacity(0.26), pal.mid.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().fill(RadialGradient(colors: [Color.white.opacity(0.16), .clear], center: UnitPoint(x: 0.30, y: 0.20), startRadius: 0, endRadius: r * 0.95))
+            Circle().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.50), Color.white.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
+            if selected {
+                Circle().strokeBorder(Theme.selectionRing, lineWidth: 3).padding(-5).shadow(color: Theme.selectionRing.opacity(0.65), radius: 8)
             }
-            if status != .normal {
-                Circle().strokeBorder(status.color.opacity(0.95), style: StrokeStyle(lineWidth: 1.8, dash: [1, 5], dashPhase: 0))
-                    .padding(-6).shadow(color: status.color.opacity(0.55), radius: 5)
-            }
-            if selected { Circle().strokeBorder(Color.white, lineWidth: 2.5).padding(-10).shadow(color: .white.opacity(0.5), radius: 6) }
-            if r > 34 {
-                VStack(spacing: 1) {
-                    Text(b.node.name).font(.system(size: min(16, max(10, r * 0.26)), weight: .semibold)).lineLimit(1).minimumScaleFactor(0.55)
-                    Text(ByteFormat.string(b.node.size)).font(.system(size: min(13, max(9, r * 0.2)), weight: .medium)).opacity(0.88).lineLimit(1)
-                }
-                .foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 2, y: 1).padding(r * 0.16)
-            }
+            bubbleContent(b, r: r)
         }
         .frame(width: r * 2, height: r * 2)
         // QUAN TRỌNG: hover/bấm phải gắn vào hình tròn TRƯỚC `.position` — `.position` làm view giãn bằng cả khung,
@@ -235,23 +215,52 @@ struct BubbleChart: View {
     }
 }
 
-/// Chú giải: thang màu theo dung lượng + ý nghĩa vòng viền.
-struct BubbleLegend: View {
-    var body: some View {
-        HStack(spacing: 18) {
-            HStack(spacing: 8) {
-                Text(tr("Nhỏ")).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary)
-                Capsule().fill(LinearGradient(colors: (0...8).map { BubbleColor.heat(Double($0) / 8) }, startPoint: .leading, endPoint: .trailing))
-                    .frame(width: 130, height: 8)
-                Text(tr("Lớn")).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary)
+extension BubbleChart {
+    /// Nội dung trong bong bóng theo cỡ: đủ rộng → biểu tượng + tên (cắt giữa) + dung lượng; vừa → chỉ biểu tượng; rất nhỏ → để trống (rê chuột xem chi tiết).
+    @ViewBuilder func bubbleContent(_ b: Bubble, r: CGFloat) -> some View {
+        if r >= 30 {
+            VStack(spacing: max(1, r * 0.03)) {
+                BubbleIconView(node: b.node, size: min(64, max(16, r * 0.52)))
+                Text(b.node.name).font(.system(size: min(13, max(8.5, r * 0.15)), weight: .semibold))
+                    .lineLimit(1).truncationMode(.middle)
+                Text(ByteFormat.string(b.node.size)).font(.system(size: min(12, max(8, r * 0.13)), weight: .medium)).monospacedDigit()
+                    .opacity(0.85).lineLimit(1)
             }
-            ForEach([BubbleStatus.cleanable, .review], id: \.label) { s in
-                HStack(spacing: 6) {
-                    Circle().strokeBorder(s.color, lineWidth: 2.5).frame(width: 14, height: 14)
-                    Text(s.label).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary)
-                }
-            }
+            .frame(width: r * 1.62)
+            .foregroundStyle(.white).shadow(color: .black.opacity(0.30), radius: 2, y: 1)
+        } else if r >= 15 {
+            BubbleIconView(node: b.node, size: r * 1.05)
         }
-        .frame(maxWidth: .infinity, alignment: .center)   // căn giữa dưới biểu đồ
     }
 }
+
+/// Biểu tượng của một mục: thư mục → biểu tượng thư mục; file → biểu tượng theo đuôi file; .app → biểu tượng thật của app; mục gộp → quả cầu nhỏ.
+struct BubbleIconView: View {
+    let node: DirNode
+    let size: CGFloat
+    var body: some View {
+        if node.isAggregate {
+            Circle().fill(RadialGradient(colors: [Color.white.opacity(0.75), Page.spaceLens.palette.glow.opacity(0.85), Page.spaceLens.palette.mid], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.55))
+                .frame(width: size * 0.62, height: size * 0.62).frame(width: size, height: size)
+        } else {
+            Image(nsImage: BubbleIcons.icon(for: node)).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size)
+        }
+    }
+}
+
+enum BubbleIcons {
+    private static let cache = NSCache<NSString, NSImage>()
+    static func icon(for n: DirNode) -> NSImage {
+        let ext = n.url.pathExtension.lowercased()
+        // .app lấy biểu tượng riêng của từng app; còn lại dùng biểu tượng theo loại (rẻ, dùng chung giữa các mục cùng loại).
+        let key: String = ext == "app" ? n.url.path : (n.isDir ? "·folder" : "·" + ext)
+        if let hit = cache.object(forKey: key as NSString) { return hit }
+        let img: NSImage
+        if ext == "app" { img = NSWorkspace.shared.icon(forFile: n.url.path) }
+        else if n.isDir { img = NSWorkspace.shared.icon(for: .folder) }
+        else { img = NSWorkspace.shared.icon(for: UTType(filenameExtension: ext) ?? .data) }
+        cache.setObject(img, forKey: key as NSString)
+        return img
+    }
+}
+

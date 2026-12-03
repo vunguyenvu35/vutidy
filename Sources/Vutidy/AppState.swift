@@ -249,6 +249,7 @@ final class AppState: ObservableObject {
     @Published var healthMonitorStatus: HealthMonitorStatus?
     /// Thẻ hướng dẫn cấp Full Disk Access (hiện ngay trong cửa sổ chính).
     @Published var fdaGuideOpen = false
+    @Published var welcomeOpen = false
     var lastHealthMonitorKick = Date.distantPast
     /// Thùng rác của user không đọc được (thiếu Full Disk Access) → không hiển thị số 0 gây hiểu nhầm.
     @Published var trashBlocked = false
@@ -384,6 +385,7 @@ final class AppState: ObservableObject {
         }
         refreshHealthMonitor()
         enableHealthMonitorByDefaultOnce()
+        setupWelcome()
         ensureHealthMonitorRunning()
         // Kiểm thử không cần bấm chuột: VUTIDY_HEALTHMONITOR=on|off|status đăng ký/gỡ/xem HealthMonitor rồi in kết quả ra stderr.
         if let hm = ProcessInfo.processInfo.environment["VUTIDY_HEALTHMONITOR"] {

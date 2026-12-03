@@ -45,6 +45,8 @@ enum Theme {
         static let text = Color(hex: 0x8EC5FF)
     }
     static let apps   = Color(hex: 0xA78BFA)
+    /// Vòng chọn quanh bong bóng/ô được chọn (Space Lens).
+    static let selectionRing = Color(hex: 0xFF72A8)
     static let danger = Color(hex: 0xFF8A7A)
 
     enum Category {

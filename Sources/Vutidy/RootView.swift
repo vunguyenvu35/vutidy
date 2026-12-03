@@ -51,7 +51,8 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: state.fdaGuideOpen)
-        .overlay(alignment: .topTrailing) { AssistantButton().padding(.top, 7).padding(.trailing, 18) }
+        // Tâm nút ngang tâm 3 nút đèn giao thông, mép phải thẳng với mép phải nội dung trang (lề 28) để không lệch so với các nút của trang.
+        .overlay(alignment: .topTrailing) { AssistantButton().padding(.top, state.isFullScreen ? 10 : max(4, state.titleBarCenter - 14)).padding(.trailing, 28) }
         .overlay(alignment: .bottomTrailing) { ToastStack() }
         .overlay { if state.assistantOpen { AssistantPanel() } }
         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: state.assistantOpen)
@@ -128,28 +129,15 @@ struct Sidebar: View {
     @EnvironmentObject var state: AppState
 
     @ViewState private var searchHover = false
-    private var lightsGap: CGFloat { state.isFullScreen ? 0 : 86 }   // full screen không có 3 nút đèn giao thông
 
-    /// Logo nằm cùng hàng với 3 nút đèn giao thông → không tốn thêm chiều cao.
-    /// Ô kính trong với viền sáng mảnh, ăn khớp với các thẻ kính của app; không dùng ô nền đen.
+    /// Dải trên cùng của sidebar: chỉ chừa chỗ cho 3 nút đèn giao thông và là vùng kéo cửa sổ (không còn logo/tên app).
     private var brandHeader: some View {
-        HStack(spacing: 9) {
-            Spacer().frame(width: lightsGap)
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.10))
-                RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
-                LogoMark(size: 24, tile: false)
-            }.frame(width: 28, height: 28)
-            Text("Vutidy").font(.vt(size: 14.5, weight: .semibold, design: .rounded)).tracking(0.2)
-                .foregroundStyle(Theme.Text.primary.opacity(0.92))
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, state.isFullScreen ? 26 : 0)
-        .frame(height: state.isFullScreen ? 44 : state.titleBarCenter * 2)   // tâm hàng = tâm 3 nút đèn giao thông (full screen: không có nút)
-        .background(TitleBarArea())
+        Color.clear
+            .frame(height: state.isFullScreen ? 16 : state.titleBarCenter * 2)   // tâm hàng = tâm 3 nút đèn giao thông (full screen: không có nút)
+            .background(TitleBarArea())
     }
 
-    /// Sidebar nổi: logo nằm trong dải tiêu đề (cùng hàng ba nút đèn), bên dưới là một tấm kính bo góc cách mép cửa sổ,
+    /// Sidebar nổi: dải tiêu đề (ba nút đèn) rồi một tấm kính bo góc cách mép cửa sổ,
     /// trải trên nền gradient của trang. Phóng to/full screen: tấm giữ nguyên bề rộng, chỉ mép trên dịch lên vì không còn ba nút.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

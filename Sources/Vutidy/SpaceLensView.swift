@@ -177,11 +177,9 @@ struct SpaceLensView: View {
                 if style == 3 {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .top, spacing: 18) {
-                            ScrollView { listView(node, compact: true) }.vtScroller().frame(width: 420).frame(minHeight: 120, maxHeight: .infinity).cardFlat()
-                            VStack(spacing: 10) {
-                                BubbleChart(nodes: node.children, selection: $selection, onOpen: open, linkedHover: $hoverID).frame(minHeight: 100, maxHeight: .infinity)
-                                BubbleLegend().padding(.horizontal, 4)
-                            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            ScrollView { listView(node, compact: true).vtScroller() }.frame(width: 420).frame(minHeight: 120, maxHeight: .infinity).cardFlat()
+                            BubbleChart(nodes: node.children, selection: $selection, onOpen: open, linkedHover: $hoverID)
+                                .frame(minHeight: 100, maxHeight: .infinity).frame(maxWidth: .infinity, maxHeight: .infinity)
                         }.frame(maxHeight: .infinity)
                         splitNotice
                     }.frame(maxHeight: .infinity)
@@ -196,7 +194,6 @@ struct SpaceLensView: View {
                                 else { listView(node) }
                             }.cardFlat()
                         }
-                        if style == 0 { BubbleLegend().padding(.horizontal, 4) }
                     }
                     detail.frame(width: 300)
                 }
