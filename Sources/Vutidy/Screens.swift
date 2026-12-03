@@ -249,25 +249,44 @@ struct OptimizationView: View {
         let pressure = mem?.pressure ?? .normal
         let pColor: Color = pressure == .normal ? Theme.Signal.base : (pressure == .warning ? Theme.Review.base : Theme.danger)
         let pTitle = pressure == .normal ? tr("Bình thường") : (pressure == .warning ? tr("Cao") : tr("Nghiêm trọng"))
-        // Mỗi chỉ số kèm danh sách mục tương ứng ngay bên dưới (CPU → tiến trình, RAM → app, nhiệt độ → cảm biến/nguồn nhiệt).
-        return VStack(spacing: 16) { HStack(alignment: .top, spacing: 16) {
-            VStack(spacing: 12) {
+        // Mỗi chỉ số kèm danh sách mục tương ứng ngay bên dưới (CPU → tiến trình, RAM → app, nhiệt độ → cảm biến/nguồn nhiệt, GPU → app).
+        let cards: [AnyView] = [
+            AnyView(VStack(spacing: 12) {
                 GaugeTile(title: tr("Tải CPU"), value: "\(Int((s?.cpuLoad ?? 0) * 100))%",
                           caption: cpuApps.first.map { trf("Cao nhất: %@", appName($0)) } ?? " ",
                           fraction: s?.cpuLoad ?? 0, color: Theme.Info.base, symbol: "cpu")
                 MiniList(title: tr("Ngốn CPU nhiều nhất"), rows: cpuRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
-            }
-            VStack(spacing: 12) {
+            }),
+            AnyView(VStack(spacing: 12) {
                 GaugeTile(title: tr("Bộ nhớ"), value: mem.map { ByteFormat.string($0.available) + tr(" khả dụng") } ?? "—",
                           caption: trf("Áp lực bộ nhớ: %@", pTitle), fraction: used, color: pColor, symbol: "memorychip")
                 MiniList(title: tr("Ngốn RAM nhiều nhất"), rows: memRows, loading: loading, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
-            }
-            VStack(spacing: 12) {
+            }),
+            AnyView(gpuSection),
+            AnyView(VStack(spacing: 12) {
                 thermalGauge
                 MiniList(title: tr("Cảm biến và nguồn nhiệt"), rows: thermalRows, loading: false, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
+            }),
+        ]
+        // Mặc định 3 cột (màn hình rộng); hẹp hơn tự giảm còn 2 rồi 1 cột để thẻ không bị tràn khỏi cửa sổ.
+        return ViewThatFits(in: .horizontal) {
+            cardGrid(cards, columns: 3)
+            cardGrid(cards, columns: 2)
+            cardGrid(cards, columns: 1)
+        }
+    }
+
+    /// Xếp thẻ thành lưới `columns` cột; mỗi thẻ rộng tối thiểu 300pt để ViewThatFits biết khi nào hết chỗ.
+    func cardGrid(_ cards: [AnyView], columns: Int) -> some View {
+        let rows = stride(from: 0, to: cards.count, by: columns).map { Array(cards[$0..<min($0 + columns, cards.count)]) }
+        return VStack(spacing: 16) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, c in c.frame(minWidth: 300, maxWidth: .infinity) }
+                    ForEach(0..<(columns - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                }
             }
         }
-        gpuSection }
     }
 
     /// Gộp tiến trình dùng GPU theo app chịu trách nhiệm (helper của trình duyệt… tính vào app chủ), giảm dần.
@@ -287,7 +306,7 @@ struct OptimizationView: View {
                   title: g.name, value: String(format: "%.1f%%", g.percent), fraction: g.percent / peak,
                   tint: g.percent > 50 ? Theme.Review.base : Theme.Info.base, app: quittableApp(g.id))
         }
-        return HStack(alignment: .top, spacing: 16) {
+        return VStack(spacing: 12) {
             GaugeTile(title: tr("Tải GPU"), value: load.map { "\(Int($0 * 100))%" } ?? "—",
                       caption: load == nil ? tr("Không đọc được số liệu GPU") : (apps.first.map { trf("Cao nhất: %@", $0.name) } ?? " "),
                       fraction: load ?? 0, color: (load ?? 0) > 0.8 ? Theme.Review.base : Theme.Info.base, symbol: "display")
