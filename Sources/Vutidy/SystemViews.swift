@@ -119,7 +119,7 @@ struct UninstallerView: View {
                 if sort == .vendor {
                     ForEach(vendorGroups) { g in
                         vendorHeader(g)
-                        if !collapsed.contains(g.id) { ForEach(g.apps) { a in row(a, showVendor: g.isOther) } }
+                        Collapsible(open: !collapsed.contains(g.id)) { VStack(spacing: 2) { ForEach(g.apps) { a in row(a, showVendor: g.isOther) } } }
                     }
                 } else {
                     ForEach(list) { a in row(a, showVendor: true) }
@@ -132,7 +132,7 @@ struct UninstallerView: View {
     func vendorHeader(_ g: VendorGroup) -> some View {
         let open = !collapsed.contains(g.id)
         return HStack(spacing: 8) {
-            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
+            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0)).animation(.vtExpand, value: open).frame(width: 12)
             Text(g.name.uppercased()).font(.system(size: 11, weight: .bold)).tracking(0.6)
             Text("\(g.apps.count)").font(.system(size: 11, weight: .medium)).opacity(0.7)
             Spacer()

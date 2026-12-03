@@ -165,20 +165,17 @@ struct CleanupView: View {
                 Spacer()
                 Text(ByteFormat.string(size)).font(.vt(size: 16, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.Text.primary)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.Text.tertiary)
-                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .rotationEffect(.degrees(open ? 90 : 0)).animation(.vtExpand, value: open)
             }
             .padding(.horizontal, 18).padding(.vertical, 14).contentShape(Rectangle())
-            .onTapGesture { withAnimation(.easeInOut(duration: 0.28)) { if open { expanded.remove(cat) } else { expanded.insert(cat) } } }
+            .onTapGesture { if open { expanded.remove(cat) } else { expanded.insert(cat) } }
             .pointerCursor()
-            if open {
-                // Các hàng con thu lại cùng nhịp với chiều cao thẻ (cắt theo thẻ, mờ dần tại chỗ; không trượt đè lên tiêu đề),
-                // nên thẻ bên dưới chỉ nhích lên khi hàng con đã thu xong, không "nhảy" trước.
+            Collapsible(open: open) {
                 let sorted = gi.sorted { $0.allocatedSize > $1.allocatedSize }
                 VStack(spacing: 0) {
                     Divider().overlay(Theme.Border.subtle)
                     ForEach(sorted) { i in itemRow(i, parentSize: size, isLast: i.id == sorted.last?.id) }
                 }
-                .transition(.opacity)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -373,3 +370,5 @@ struct CleanButtonStyle: ViewModifier {
         if danger { content.buttonStyle(DangerButtonStyle()) } else { content.buttonStyle(PrimaryButtonStyle()) }
     }
 }
+
+

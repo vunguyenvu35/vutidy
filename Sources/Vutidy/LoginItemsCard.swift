@@ -78,8 +78,8 @@ struct LoginItemsCard: View {
                             tint: tint(g.id), muted: g.isOther || g.id == "apple", open: open) {
                     if open { collapsed.insert(g.id) } else { collapsed.remove(g.id) }
                 }
-                if open {
-                    ForEach(Array(g.items.enumerated()), id: \.element.id) { idx, e in row(e, last: idx == g.items.count - 1) }
+                Collapsible(open: open) {
+                    VStack(spacing: 0) { ForEach(Array(g.items.enumerated()), id: \.element.id) { idx, e in row(e, last: idx == g.items.count - 1) } }
                 }
             }
         }

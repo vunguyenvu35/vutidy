@@ -113,7 +113,7 @@ struct GroupHeader: View {
                 Spacer()
                 if let trailing { Text(trailing).font(Theme.Font.label).foregroundStyle(Theme.Signal.text) }
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.Text.tertiary)
-                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .rotationEffect(.degrees(open ? 90 : 0)).animation(.vtExpand, value: open)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(Color.white.opacity(0.07))
@@ -147,7 +147,7 @@ struct SectionCard<Content: View, Trailing: View>: View {
     private static var collapsedTitles: Set<String> { Set(UserDefaults.standard.stringArray(forKey: "collapsedCards") ?? []) }
 
     private func toggle() {
-        withAnimation(.easeInOut(duration: 0.22)) { open.toggle() }
+        open.toggle()
         var set = Self.collapsedTitles
         if open { set.remove(title) } else { set.insert(title) }
         UserDefaults.standard.set(Array(set), forKey: "collapsedCards")
@@ -169,12 +169,14 @@ struct SectionCard<Content: View, Trailing: View>: View {
                 trailing
                 Button { toggle() } label: {
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.Text.tertiary)
-                        .rotationEffect(.degrees(open ? 0 : -90)).frame(width: 22, height: 22)
+                        .rotationEffect(.degrees(open ? 0 : -90)).animation(.vtExpand, value: open).frame(width: 22, height: 22)
                 }.buttonStyle(PlainPointerStyle()).help(open ? tr("Thu gọn") : tr("Mở rộng"))
             }.padding(.horizontal, 18).padding(.vertical, 14)
-            if open {
-                Divider().overlay(Theme.Border.subtle)
-                content.transition(.opacity.combined(with: .move(edge: .top)))
+            Collapsible(open: open) {
+                VStack(spacing: 0) {
+                    Divider().overlay(Theme.Border.subtle)
+                    content
+                }
             }
         }
         .clipped().cardFlat()
@@ -1352,4 +1354,61 @@ private struct VTScrollerInstaller: NSViewRepresentable {
 extension View {
     /// Đặt bên trong nội dung của `ScrollView` để thay thanh cuộn hệ thống bằng `VTScroller`.
     func vtScroller() -> some View { background(VTScrollerInstaller()) }
+}
+
+
+// MARK: - Đóng/mở dùng chung
+
+extension Animation {
+    /// Mở chậm và êm (ease-in-out) để không giật mình.
+    static let vtExpand = Animation.timingCurve(0.45, 0.0, 0.2, 1.0, duration: 0.55)
+    /// Đóng nhanh hơn một chút.
+    static let vtCollapse = Animation.timingCurve(0.45, 0.0, 0.2, 1.0, duration: 0.42)
+}
+
+private struct CollapsibleHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Vùng co giãn dùng cho mọi nhóm/thẻ thu gọn trong app. Nội dung chỉ được dựng khi đang mở (hoặc đang chạy hoạt ảnh đóng);
+/// chiều cao đo một lần rồi chỉ animate khung cao + độ mờ, nên mỗi khung hình chỉ đổi một con số, không bố trí lại cả danh sách.
+/// Chỉ cần đổi `open`; không cần bọc `withAnimation`.
+struct Collapsible<Content: View>: View {
+    let open: Bool
+    @ViewBuilder var content: () -> Content
+    @ViewState private var rendered: Bool
+    @ViewState private var shown: Bool
+    @ViewState private var height: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(open: Bool, @ViewBuilder content: @escaping () -> Content) {
+        self.open = open; self.content = content
+        _rendered = ViewState(wrappedValue: open); _shown = ViewState(wrappedValue: open)
+    }
+
+    var body: some View {
+        Group {
+            if rendered {
+                content()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(GeometryReader { g in Color.clear.preference(key: CollapsibleHeightKey.self, value: g.size.height) })
+                    .onPreferenceChange(CollapsibleHeightKey.self) { height = $0 }
+                    .frame(height: shown ? height : 0, alignment: .top)
+                    .clipped()
+                    .opacity(shown ? 1 : 0)
+                    .animation(.easeInOut(duration: shown ? 0.45 : 0.25).delay(shown ? 0.12 : 0), value: shown)   // nội dung hiện sau khi khung bắt đầu nới
+                    .allowsHitTesting(shown).accessibilityHidden(!shown)
+            }
+        }
+        .onChange(of: open) { now in
+            if now {
+                rendered = true
+                DispatchQueue.main.async { withAnimation(reduceMotion ? nil : .vtExpand) { shown = true } }
+            } else {
+                withAnimation(reduceMotion ? nil : .vtCollapse) { shown = false }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.48) { if !open { rendered = false } }
+            }
+        }
+    }
 }

@@ -431,8 +431,8 @@ struct OptimizationView: View {
                             tint: groupTint(g.id), muted: g.isOther || g.id == "apple", open: open) {
                     if open { collapsedGroups.insert(g.id) } else { collapsedGroups.remove(g.id) }
                 }
-                if open {
-                    ForEach(Array(g.items.enumerated()), id: \.element.id) { idx, i in launchRow(i, last: idx == g.items.count - 1) }
+                Collapsible(open: open) {
+                    VStack(spacing: 0) { ForEach(Array(g.items.enumerated()), id: \.element.id) { idx, i in launchRow(i, last: idx == g.items.count - 1) } }
                 }
             }
             if !picked.isEmpty { removeBar }
