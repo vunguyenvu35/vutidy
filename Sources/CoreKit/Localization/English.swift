@@ -813,6 +813,7 @@ enum English {
         "Thư viện": "Library",
         "Đang lập bản đồ dung lượng, chưa có gì bị thay đổi.": "Mapping your disk usage. Nothing is being changed.",
         "Dung lượng": "Size",
+        "Đã yêu cầu thoát %@": "Requested %@ to quit",
         "Thoát hoặc buộc thoát ứng dụng": "Quit or force quit this app",
         "Ngốn CPU nhiều nhất": "Top CPU users",
         "Ngốn RAM nhiều nhất": "Top memory users",

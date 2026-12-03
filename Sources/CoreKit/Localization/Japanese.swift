@@ -813,6 +813,7 @@ enum Japanese {
         "Thư viện": "ライブラリ",
         "Đang lập bản đồ dung lượng, chưa có gì bị thay đổi.": "ディスク使用量をマッピング中です。何も変更されません。",
         "Dung lượng": "サイズ",
+        "Đã yêu cầu thoát %@": "%@の終了を要求しました",
         "Thoát hoặc buộc thoát ứng dụng": "アプリを終了または強制終了",
         "Ngốn CPU nhiều nhất": "CPU使用率の高い順",
         "Ngốn RAM nhiều nhất": "メモリ使用量の高い順",

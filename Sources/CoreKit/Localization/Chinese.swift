@@ -814,6 +814,7 @@ enum Chinese {
         "Thư viện": "资源库",
         "Đang lập bản đồ dung lượng, chưa có gì bị thay đổi.": "正在绘制磁盘占用图,不会更改任何内容。",
         "Dung lượng": "大小",
+        "Đã yêu cầu thoát %@": "已请求退出 %@",
         "Thoát hoặc buộc thoát ứng dụng": "退出或强制退出此应用",
         "Ngốn CPU nhiều nhất": "CPU 占用最高",
         "Ngốn RAM nhiều nhất": "内存占用最高",
