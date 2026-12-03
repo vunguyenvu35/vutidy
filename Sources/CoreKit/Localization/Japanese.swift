@@ -813,6 +813,8 @@ enum Japanese {
         "Thư viện": "ライブラリ",
         "Đang lập bản đồ dung lượng, chưa có gì bị thay đổi.": "ディスク使用量をマッピング中です。何も変更されません。",
         "Dung lượng": "サイズ",
+        "Loại, rồi dung lượng": "種類、次にサイズ",
+        "Sắp xếp": "並べ替え",
         "%@ file/giây": "%@ ファイル/秒",
         "Đang quét %@": "%@ をスキャン中",
         "Đã quét %@ file · %@": "%@ 個のファイルをスキャン済み · %@",

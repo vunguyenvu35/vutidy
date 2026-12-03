@@ -168,14 +168,21 @@ struct CleanupView: View {
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
             .padding(.horizontal, 18).padding(.vertical, 14).contentShape(Rectangle())
-            .onTapGesture { if open { expanded.remove(cat) } else { expanded.insert(cat) } }
+            .onTapGesture { withAnimation(.easeInOut(duration: 0.28)) { if open { expanded.remove(cat) } else { expanded.insert(cat) } } }
             .pointerCursor()
             if open {
-                Divider().overlay(Theme.Border.subtle)
+                // Các hàng con thu lại cùng nhịp với chiều cao thẻ (cắt theo thẻ, mờ dần tại chỗ; không trượt đè lên tiêu đề),
+                // nên thẻ bên dưới chỉ nhích lên khi hàng con đã thu xong, không "nhảy" trước.
                 let sorted = gi.sorted { $0.allocatedSize > $1.allocatedSize }
-                ForEach(sorted) { i in itemRow(i, parentSize: size, isLast: i.id == sorted.last?.id) }
+                VStack(spacing: 0) {
+                    Divider().overlay(Theme.Border.subtle)
+                    ForEach(sorted) { i in itemRow(i, parentSize: size, isLast: i.id == sorted.last?.id) }
+                }
+                .transition(.opacity)
             }
-        }.cardFlat().smooth(open, 0.25)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .cardFlat()
     }
 
     func itemRow(_ i: ScanItem, parentSize: Int64, isLast: Bool = false) -> some View {

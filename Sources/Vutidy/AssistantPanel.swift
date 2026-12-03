@@ -29,7 +29,7 @@ struct AssistantButton: View {
                         .fixedSize().transition(.opacity)
                 }
             }
-            .padding(.horizontal, expanded ? 14 : 11).frame(height: 28)
+            .padding(.horizontal, expanded ? 14 : 11).frame(height: 26)
             .background(Capsule().fill(LinearGradient(colors: [Color.black.opacity(open ? 0.46 : 0.34), Color.black.opacity(open ? 0.36 : 0.26)],
                                                       startPoint: .top, endPoint: .bottom)))
             .overlay(Capsule().strokeBorder(Color.white.opacity(hover ? 0.28 : 0.16)))

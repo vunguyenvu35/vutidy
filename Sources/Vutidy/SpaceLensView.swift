@@ -73,6 +73,8 @@ struct SpaceLensView: View {
     @KeptState("space.anchor") private var anchor: String? = nil
     @KeptState("space.style") private var style = 3   // 3 = Chia đôi (danh sách + bong bóng)
     @ViewState private var hoverID: String?
+    /// Cách sắp xếp danh sách: 0 = dung lượng giảm dần; 1 = theo loại (thư mục trước, rồi theo đuôi file) rồi dung lượng.
+    @ViewState private var listSort = 0
     @KeptState("space.revision") private var revision = 0   // tăng khi sửa cây tại chỗ (DirNode là class nên SwiftUI không tự thấy)
     @KeptState("space.scopePath") private var scopePath = NSHomeDirectory()
     @ViewState private var confirm = false
@@ -212,8 +214,35 @@ struct SpaceLensView: View {
         }
     }
 
+    /// 60 mục lớn nhất, sắp theo lựa chọn; mục gộp ("… mục nhỏ hơn") luôn nằm cuối.
+    func sortedRows(_ root: DirNode) -> [DirNode] {
+        let top = Array(root.children.prefix(60))
+        guard listSort == 1 else { return top }
+        func kind(_ n: DirNode) -> String { n.isDir ? "" : n.url.pathExtension.lowercased() }
+        let real = top.filter { !$0.isAggregate }.sorted {
+            if $0.isDir != $1.isDir { return $0.isDir }
+            let a = kind($0), b = kind($1)
+            if a != b { return a.localizedStandardCompare(b) == .orderedAscending }
+            return $0.size > $1.size
+        }
+        return real + top.filter(\.isAggregate)
+    }
+
+    var sortMenu: some View {
+        Menu {
+            Button { listSort = 0 } label: { Label(tr("Dung lượng"), systemImage: listSort == 0 ? "checkmark" : "") }
+            Button { listSort = 1 } label: { Label(tr("Loại, rồi dung lượng"), systemImage: listSort == 1 ? "checkmark" : "") }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 10, weight: .semibold))
+                Text(listSort == 0 ? tr("Dung lượng") : tr("Loại")).font(Theme.Font.label)
+            }.foregroundStyle(Theme.Text.secondary)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(tr("Sắp xếp"))
+    }
+
     func listView(_ root: DirNode, compact: Bool = false) -> some View {
-        let rows = Array(root.children.prefix(60))
+        let rows = sortedRows(root)
         let selectable = rows.filter { !$0.isAggregate }
         let allOn = !selectable.isEmpty && selectable.allSatisfy { checked.contains($0.id) }
         return VStack(spacing: 0) {
@@ -225,7 +254,7 @@ struct SpaceLensView: View {
                 Text(checked.isEmpty ? tr("Chọn tất cả") : trf("%@ mục", "\(checked.count)")).font(Theme.Font.label).foregroundStyle(Theme.Text.secondary)
                 Spacer()
                 if !compact { Text(tr("Ngày tạo")).font(Theme.Font.label).foregroundStyle(Theme.Text.tertiary).frame(width: 150, alignment: .trailing) }
-                Text(tr("Dung lượng")).font(Theme.Font.label).foregroundStyle(Theme.Text.tertiary).frame(width: 80, alignment: .trailing)
+                sortMenu.frame(width: 80, alignment: .trailing)
                 Color.clear.frame(width: 26)
             }.padding(.horizontal, 14).padding(.vertical, 8)
             Divider().overlay(Theme.Border.subtle)

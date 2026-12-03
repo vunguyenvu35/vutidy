@@ -814,6 +814,8 @@ enum Chinese {
         "Thư viện": "资源库",
         "Đang lập bản đồ dung lượng, chưa có gì bị thay đổi.": "正在绘制磁盘占用图,不会更改任何内容。",
         "Dung lượng": "大小",
+        "Loại, rồi dung lượng": "按类型，再按大小",
+        "Sắp xếp": "排序",
         "%@ file/giây": "%@ 个文件/秒",
         "Đang quét %@": "正在扫描 %@",
         "Đã quét %@ file · %@": "已扫描 %@ 个文件 · %@",

@@ -813,6 +813,8 @@ enum English {
         "Thư viện": "Library",
         "Đang lập bản đồ dung lượng, chưa có gì bị thay đổi.": "Mapping your disk usage. Nothing is being changed.",
         "Dung lượng": "Size",
+        "Loại, rồi dung lượng": "Type, then size",
+        "Sắp xếp": "Sort",
         "%@ file/giây": "%@ files/s",
         "Đang quét %@": "Scanning %@",
         "Đã quét %@ file · %@": "Scanned %@ files · %@",

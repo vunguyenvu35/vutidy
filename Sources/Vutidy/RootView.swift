@@ -33,7 +33,11 @@ struct RootView: View {
                     }
                 }
             }
+            // Đầu trang (tiêu đề + nút) thẳng hàng với mép trên tấm kính sidebar; mỗi trang đã có sẵn lề trên 32.
+            .padding(.top, max(0, (state.isFullScreen ? 16 : state.titleBarCenter * 2) - 32))
         }
+        // Dải trên cùng không để trống: nhóm › trang hiện tại, căn giữa cột nội dung, ngang hàng 3 nút đèn và nút Trợ lý.
+        .overlay(alignment: .top) { breadcrumbStrip }
         }
         .background(Color.black)
         .environment(\.currentPage, state.section)
@@ -52,7 +56,7 @@ struct RootView: View {
         }
         .animation(.easeOut(duration: 0.15), value: state.fdaGuideOpen)
         // Tâm nút ngang tâm 3 nút đèn giao thông, mép phải thẳng với mép phải nội dung trang (lề 28) để không lệch so với các nút của trang.
-        .overlay(alignment: .topTrailing) { AssistantButton().padding(.top, state.isFullScreen ? 10 : max(4, state.titleBarCenter - 14)).padding(.trailing, 28) }
+        .overlay(alignment: .topTrailing) { AssistantButton().padding(.top, state.isFullScreen ? 10 : max(4, state.titleBarCenter - 13)).padding(.trailing, 28) }
         .overlay(alignment: .bottomTrailing) { ToastStack() }
         .overlay { if state.assistantOpen { AssistantPanel() } }
         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: state.assistantOpen)
@@ -67,6 +71,23 @@ struct RootView: View {
         .transaction { t in if state.reduceMotion { t.animation = nil } }
         .id("\(state.language)|\(state.typographyKey)")
         .ignoresSafeArea(.container, edges: .top)
+    }
+
+    var breadcrumbStrip: some View {
+        let group = Page.groups.first { $0.1.contains(state.section) }?.0 ?? ""
+        return HStack(spacing: 8) {
+            if !group.isEmpty {
+                Text(group)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.7)
+            }
+            Text(state.section.title).foregroundStyle(Theme.Text.secondary)
+        }
+        .font(.vt(size: 12.5, weight: .medium)).foregroundStyle(Theme.Text.tertiary)
+        .padding(.leading, Theme.Layout.sidebarColumn)
+        .frame(height: state.isFullScreen ? 32 : state.titleBarCenter * 2)
+        .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
+        .opacity(state.welcomeOpen && state.section == .smartScan ? 0 : 1)
     }
 
     /// Mỗi trang có `id` riêng để SwiftUI cross-fade giữa hai trang (và chạy lại `.task` khi đổi mục).
