@@ -250,7 +250,7 @@ struct OptimizationView: View {
         let pColor: Color = pressure == .normal ? Theme.Signal.base : (pressure == .warning ? Theme.Review.base : Theme.danger)
         let pTitle = pressure == .normal ? tr("Bình thường") : (pressure == .warning ? tr("Cao") : tr("Nghiêm trọng"))
         // Mỗi chỉ số kèm danh sách mục tương ứng ngay bên dưới (CPU → tiến trình, RAM → app, nhiệt độ → cảm biến/nguồn nhiệt).
-        return HStack(alignment: .top, spacing: 16) {
+        return VStack(spacing: 16) { HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 12) {
                 GaugeTile(title: tr("Tải CPU"), value: "\(Int((s?.cpuLoad ?? 0) * 100))%",
                           caption: cpuApps.first.map { trf("Cao nhất: %@", appName($0)) } ?? " ",
@@ -266,6 +266,32 @@ struct OptimizationView: View {
                 thermalGauge
                 MiniList(title: tr("Cảm biến và nguồn nhiệt"), rows: thermalRows, loading: false, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
             }
+        }
+        gpuSection }
+    }
+
+    /// Gộp tiến trình dùng GPU theo app chịu trách nhiệm (helper của trình duyệt… tính vào app chủ), giảm dần.
+    var gpuApps: [(id: Int32, name: String, percent: Double)] {
+        let groups = Dictionary(grouping: state.snapshot?.gpuProcesses ?? [], by: { Optimization.responsiblePID(of: $0.id) ?? $0.id })
+        return groups.map { owner, ps in
+            (owner, owningApp(owner)?.localizedName ?? ps.max { $0.percent < $1.percent }?.name ?? "pid \(owner)", min(100, ps.reduce(0) { $0 + $1.percent }))
+        }.sorted { $0.percent > $1.percent }
+    }
+
+    var gpuSection: some View {
+        let load = state.snapshot?.gpuLoad
+        let apps = gpuApps
+        let peak = max(1, apps.first?.percent ?? 1)
+        let rows: [MiniList.Row] = apps.prefix(5).map { g in
+            .init(id: "g\(g.id)", icon: owningApp(g.id)?.icon ?? NSRunningApplication(processIdentifier: g.id)?.icon, symbol: "display",
+                  title: g.name, value: String(format: "%.1f%%", g.percent), fraction: g.percent / peak,
+                  tint: g.percent > 50 ? Theme.Review.base : Theme.Info.base, app: quittableApp(g.id))
+        }
+        return HStack(alignment: .top, spacing: 16) {
+            GaugeTile(title: tr("Tải GPU"), value: load.map { "\(Int($0 * 100))%" } ?? "—",
+                      caption: load == nil ? tr("Không đọc được số liệu GPU") : (apps.first.map { trf("Cao nhất: %@", $0.name) } ?? " "),
+                      fraction: load ?? 0, color: (load ?? 0) > 0.8 ? Theme.Review.base : Theme.Info.base, symbol: "display")
+            MiniList(title: tr("Ngốn GPU nhiều nhất"), rows: rows, loading: false, onQuit: quitApp, onForceQuit: { forceTarget = $0 })
         }
     }
 

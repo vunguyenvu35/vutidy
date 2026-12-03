@@ -32,6 +32,8 @@ public struct SystemSnapshot: Sendable {
     public var cpuUser: Double = 0, cpuSystem: Double = 0   // phần user / system của cpuLoad (0…1)
     public var cpuTemp: Double? = nil           // °C, nil nếu không đọc được
     public var thermal: ProcessInfo.ThermalState = .nominal
+    public var gpuLoad: Double? = nil           // 0…1, nil nếu không đọc được
+    public var gpuProcesses: [GPUProcess] = []  // tiến trình dùng GPU, giảm dần
     public var battery: BatteryInfo?
     public var network: NetworkRate
     public var date = Date()
@@ -48,8 +50,11 @@ public final class SystemMonitor: @unchecked Sendable {
     public func sample() -> SystemSnapshot {
         lock.lock(); defer { lock.unlock() }
         let c = cpu()
-        return SystemSnapshot(disk: Self.disk(), memory: Self.memory(), cpuLoad: c.user + c.system, cpuUser: c.user, cpuSystem: c.system, cpuTemp: CPUTemperature.celsius(), thermal: ProcessInfo.processInfo.thermalState,
-                              battery: Self.battery(), network: network())
+        var snap = SystemSnapshot(disk: Self.disk(), memory: Self.memory(), cpuLoad: c.user + c.system, cpuUser: c.user, cpuSystem: c.system, cpuTemp: CPUTemperature.celsius(), thermal: ProcessInfo.processInfo.thermalState,
+                                  battery: Self.battery(), network: network())
+        let g = GPUStats.shared.sample()
+        snap.gpuLoad = g.utilization; snap.gpuProcesses = g.processes
+        return snap
     }
 
     public static func disk(path: String = "/") -> DiskInfo {
