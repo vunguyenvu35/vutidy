@@ -87,18 +87,24 @@ public enum Optimization {
 
     /// Top tiến trình theo CPU.
     public static func heavyConsumers(limit: Int = 10) async -> [Consumer] {
-        let r = await ProcessRunner.run(["ps", "-Aceo", "pid=,pcpu=,rss=,comm=", "-r"])
-        return r.stdout.split(separator: "\n").prefix(limit).compactMap { line in
-            let p = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
-            guard p.count == 4, let pid = Int32(p[0]), let cpu = Double(p[1]), let rss = Int64(p[2]) else { return nil }
-            return Consumer(id: pid, name: String(p[3]), cpu: cpu, rssBytes: rss * 1024)
+        let r = await ProcessRunner.run(["ps", "-Aceo", "pid=,ppid=,pcpu=,rss=,comm=", "-r"])
+        return Array(parse(r.stdout).prefix(limit))
+    }
+
+    /// Đọc đầu ra `ps -Aceo pid=,ppid=,pcpu=,rss=,comm=`, bỏ các tiến trình con trực tiếp của chính Vutidy
+    /// (chủ yếu là lệnh `ps`/công cụ phụ do Vutidy tự chạy để đo): chúng không phải thứ người dùng cần xử lý
+    /// và làm Vutidy tự "ngốn CPU" mỗi lần làm mới.
+    static func parse(_ out: String, footprints: Bool = false) -> [Consumer] {
+        let me = getpid()
+        return out.split(separator: "\n").compactMap { line in
+            let p = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
+            guard p.count == 5, let pid = Int32(p[0]), let ppid = Int32(p[1]), let cpu = Double(p[2]), let rss = Int64(p[3]) else { return nil }
+            if ppid == me { return nil }
+            return Consumer(id: pid, name: String(p[4]), cpu: cpu, rssBytes: footprints ? (footprint(of: pid) ?? rss * 1024) : rss * 1024,
+                            owner: footprints ? (responsiblePID(of: pid) ?? pid) : 0)
         }
     }
-}
 
-extension Optimization {
-    /// Footprint thật của một tiến trình (gồm cả bộ nhớ đã nén/swap). `ps`/RSS bỏ sót phần này nên đánh giá thấp
-    /// các máy ảo (Docker, Claude…) và app đã bị đẩy ra swap. Chỉ đọc được tiến trình của chính user.
     public static func footprint(of pid: Int32) -> Int64? {
         var ri = rusage_info_v4()
         let ok = withUnsafeMutablePointer(to: &ri) {
@@ -127,13 +133,8 @@ extension Optimization {
     }
 
     static func allProcesses() async -> [Consumer] {
-        let r = await ProcessRunner.run(["ps", "-Aceo", "pid=,pcpu=,rss=,comm="])
-        return r.stdout.split(separator: "\n").compactMap { line in
-            let p = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
-            guard p.count == 4, let pid = Int32(p[0]), let cpu = Double(p[1]), let rss = Int64(p[2]) else { return nil }
-            return Consumer(id: pid, name: String(p[3]), cpu: cpu, rssBytes: footprint(of: pid) ?? rss * 1024,
-                            owner: responsiblePID(of: pid) ?? pid)
-        }
+        let r = await ProcessRunner.run(["ps", "-Aceo", "pid=,ppid=,pcpu=,rss=,comm="])
+        return parse(r.stdout, footprints: true)
     }
 
     /// Top tiến trình theo RAM (footprint), giảm dần.
