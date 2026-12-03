@@ -19,7 +19,8 @@ build:
 	done
 	@# Chép bản đúng kiến trúc của máy này ra dist/Vutidy.app để luôn mở được bản mới nhất ở một đường dẫn quen thuộc
 	@# (thay bản cũ, không để lại bản cũ khi build lại). dist/<arch>/ vẫn giữ nguyên để đóng gói.
-	@arch=$$(uname -m); \
+	@# uname -m báo x86_64 khi terminal chạy qua Rosetta, nên hỏi thẳng phần cứng có phải Apple Silicon không.
+	@arch=$$([ "$$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && echo arm64 || echo x86_64); \
 	rm -rf dist/Vutidy.app && ditto dist/$$arch/Vutidy.app dist/Vutidy.app && \
 	echo "dist/Vutidy.app <- dist/$$arch/Vutidy.app (v$$(cat VERSION))"
 
