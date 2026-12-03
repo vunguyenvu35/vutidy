@@ -149,8 +149,10 @@ struct VutidyApp: App {
             }
         }
 
-        MenuBarExtra("Vutidy", systemImage: "sparkles") {
+        MenuBarExtra {
             PopoverView().environmentObject(state).environmentObject(state.shortcuts).preferredColorScheme(.dark).id("\(state.language)|\(state.typographyKey)")
+        } label: {
+            Image(nsImage: MenuBarIcon.image).accessibilityLabel("Vutidy")
         }
         .menuBarExtraStyle(.window)
     }
@@ -234,4 +236,28 @@ struct TitleBarArea: NSViewRepresentable {
     }
     func makeNSView(context: Context) -> NSView { Handle() }
     func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+
+/// Biểu tượng thanh menu: chữ V của logo app (đơn sắc dạng template để hệ thống tự đổi màu sáng/tối).
+enum MenuBarIcon {
+    static let image: NSImage = {
+        let side: CGFloat = 18
+        let img = NSImage(size: NSSize(width: side, height: side), flipped: true) { _ in
+            // Tọa độ logo 1024 (như LogoMark): vùng ký hiệu x 246…778, y 301…723 → vừa khung 18pt, căn giữa.
+            let k = 15.0 / 532.0
+            let tf = NSAffineTransform()
+            tf.translateX(by: (side - 532 * k) / 2 - 246 * k, yBy: (side - 422 * k) / 2 - 301 * k)
+            tf.scale(by: k); tf.concat()
+            NSColor.black.setStroke()
+            let v = NSBezierPath()
+            v.move(to: NSPoint(x: 292, y: 347)); v.line(to: NSPoint(x: 512, y: 677)); v.line(to: NSPoint(x: 732, y: 347))
+            v.lineWidth = 92; v.lineCapStyle = .round; v.lineJoinStyle = .round; v.stroke()
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 437, y: 327, width: 150, height: 92), xRadius: 20, yRadius: 20).fill()
+            return true
+        }
+        img.isTemplate = true
+        return img
+    }()
 }
