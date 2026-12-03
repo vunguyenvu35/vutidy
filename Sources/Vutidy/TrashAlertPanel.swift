@@ -8,6 +8,7 @@ final class TrashAlertPanel {
     static let shared = TrashAlertPanel()
     private var panel: NSPanel?
     private var monitors: [Any] = []
+    private var observers: [NSObjectProtocol] = []
     private let model = Model()
     /// Trong ngần ấy giây đầu, bấm ra ngoài không đóng popup.
     private static let graceSeconds: TimeInterval = 12
@@ -40,13 +41,28 @@ final class TrashAlertPanel {
         // một cú click đang dở sẽ làm nó tắt ngay trước khi kịp đọc.
         let shownAt = Date()
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard Date().timeIntervalSince(shownAt) > Self.graceSeconds else { return }
-            Task { @MainActor in self?.close() }
+            Task { @MainActor in
+                guard let self else { return }
+                // Bấm vào icon Vutidy trên thanh menu = đã thấy thông báo, vào màn hình dọn dẹp: đóng ngay, không chờ ân hạn.
+                let onIcon = self.statusIconFrame()?.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) == true
+                if onIcon || Date().timeIntervalSince(shownAt) > Self.graceSeconds { self.close() }
+            }
         } as Any)
+        // Mở app bằng cách khác (Dock, Spotlight, bấm cửa sổ) cũng đóng popup.
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.close() }
+        })
+    }
+
+    private func statusIconFrame() -> NSRect? {
+        NSApp.windows.first(where: { String(describing: type(of: $0)).contains("StatusBar") && $0.isVisible })?.frame
     }
 
     func close() {
-        monitors.forEach(NSEvent.removeMonitor); monitors = []
+        monitors.forEach(NSEvent.removeMonitor)
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        monitors = []
         panel?.orderOut(nil); panel = nil
     }
 
