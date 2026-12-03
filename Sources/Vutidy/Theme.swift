@@ -81,6 +81,8 @@ enum Theme {
 
     enum Layout {
         static let sidebarWidth: CGFloat = 248
+        /// Cột chứa sidebar nổi: tấm kính rộng `sidebarWidth`, cách mép trái 12 và cách vùng nội dung 16.
+        static let sidebarColumn: CGFloat = sidebarWidth + 28
         static let toolbarHeight: CGFloat = 54
         static let popoverWidth: CGFloat = 430
     }

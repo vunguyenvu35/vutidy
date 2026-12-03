@@ -11,7 +11,7 @@ struct RootView: View {
         ZStack(alignment: .top) {
         WindowBackground(current: state.section)
         HStack(spacing: 0) {
-            Sidebar().frame(width: Theme.Layout.sidebarWidth + 16)
+            Sidebar().frame(width: Theme.Layout.sidebarColumn)
             VStack(spacing: 0) {
                 if ownsScroll {
                     pageContent
@@ -39,7 +39,7 @@ struct RootView: View {
         .overlay(alignment: .topLeading) {
             // Dải tiêu đề phía trên vùng nội dung: kéo cửa sổ, double-click để phóng to/thu nhỏ.
             // NSView thật luôn thắng hit-test so với nút SwiftUI, nên tắt khi có lớp phủ (Settings phóng to đặt nút ✕ ngay dưới dải này).
-            TitleBarArea().frame(height: 28).padding(.leading, Theme.Layout.sidebarWidth + 16)
+            TitleBarArea().frame(height: 28).padding(.leading, Theme.Layout.sidebarColumn)
                 .allowsHitTesting(!state.settingsOpen && !state.paletteOpen && state.confirmRequest == nil)
         }
         .overlay(alignment: .bottom) {
@@ -122,6 +122,7 @@ struct TrashBannerIfNeeded: View {
 struct Sidebar: View {
     @EnvironmentObject var state: AppState
 
+    @ViewState private var searchHover = false
     private var lightsGap: CGFloat { state.isFullScreen ? 0 : 86 }   // full screen không có 3 nút đèn giao thông
 
     /// Logo nằm cùng hàng với 3 nút đèn giao thông → không tốn thêm chiều cao.
@@ -138,26 +139,35 @@ struct Sidebar: View {
                 .foregroundStyle(Theme.Text.primary.opacity(0.92))
             Spacer(minLength: 0)
         }
-        .frame(height: state.titleBarCenter * 2)                 // tâm hàng = tâm 3 nút đèn giao thông
+        .padding(.leading, state.isFullScreen ? 26 : 0)
+        .frame(height: state.isFullScreen ? 44 : state.titleBarCenter * 2)   // tâm hàng = tâm 3 nút đèn giao thông (full screen: không có nút)
         .background(TitleBarArea())
     }
 
+    /// Sidebar nổi: logo nằm trong dải tiêu đề (cùng hàng ba nút đèn), bên dưới là một tấm kính bo góc cách mép cửa sổ,
+    /// trải trên nền gradient của trang. Phóng to/full screen: tấm giữ nguyên bề rộng, chỉ mép trên dịch lên vì không còn ba nút.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Logo nằm cùng hàng với 3 nút đèn giao thông → không tốn thêm chiều cao.
             brandHeader
+            panel
+                .padding(.leading, 12).padding(.trailing, 16).padding(.bottom, 12)
+        }
+    }
 
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 0) {
             Button { state.paletteOpen = true } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12))
                     Text(tr("Tìm tính năng…")).font(.vt(size: 12.5)).lineLimit(1)
                     Spacer(minLength: 0)
-                    KeyCaps(symbols: ["⌘", "K"])
+                    // Phím tắt chỉ hiện khi rê chuột vào (dùng opacity để ô tìm kiếm không đổi bố cục).
+                    KeyCaps(symbols: ["⌘", "K"]).opacity(searchHover ? 1 : 0).animation(.easeOut(duration: 0.15), value: searchHover)
                 }
                 .foregroundStyle(Theme.Text.secondary).padding(.horizontal, 10).frame(height: 32)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.10)))
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.10)))
-            }.buttonStyle(PlainPointerStyle()).padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 10)
+            }.buttonStyle(PlainPointerStyle()).onHover { searchHover = $0 }.padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 10)
             .help(tr("Mở nhanh (tìm tính năng)"))
 
             ScrollView(showsIndicators: false) {
@@ -165,8 +175,8 @@ struct Sidebar: View {
                     ForEach(Page.groups, id: \.0) { name, items in
                         VStack(alignment: .leading, spacing: 1) {
                             if !name.isEmpty {
-                                Text(name.uppercased()).font(.vt(size: 10.5, weight: .semibold)).tracking(0.6)
-                                    .foregroundStyle(Theme.Text.tertiary).padding(.horizontal, 12).padding(.bottom, 2)
+                                Text(name).font(.vt(size: 12.5, weight: .medium))
+                                    .foregroundStyle(Theme.Text.secondary).padding(.horizontal, 12).padding(.bottom, 3)
                             }
                             ForEach(items) { s in NavRow(section: s) }
                         }
@@ -178,8 +188,9 @@ struct Sidebar: View {
             QuarantineCard().padding(.horizontal, 12).padding(.top, 6)
             footer.padding(.horizontal, 14).padding(.vertical, 10)
         }
-        .background(Color.black.opacity(0.30))
-        .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1) }
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glassSurface(radius: 20, strong: true)
+        .frame(width: Theme.Layout.sidebarWidth)
     }
 
     /// Ngôn ngữ · Real-time · Cài đặt (trước đây nằm ở thanh trên cùng).
@@ -223,9 +234,9 @@ struct NavRow: View {
                 }
             }
             .foregroundStyle(active ? Theme.Text.primary : Theme.Text.primary.opacity(0.86))
-            .padding(.horizontal, 10).frame(minHeight: 36)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(active ? Color.white.opacity(0.18) : (hover ? Color.white.opacity(0.08) : .clear)))
+            .padding(.horizontal, 10).frame(minHeight: 38)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(active ? Color.black.opacity(0.26) : (hover ? Color.white.opacity(0.08) : .clear)))
             .animation(.easeOut(duration: 0.14), value: active)
             .animation(.easeOut(duration: 0.12), value: hover)
             .contentShape(Rectangle())
