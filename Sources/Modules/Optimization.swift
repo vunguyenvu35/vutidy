@@ -178,3 +178,57 @@ extension Optimization {
         return await disable(item)
     }
 }
+
+// MARK: - Tiến trình chạy qua Rosetta (Intel)
+
+public struct IntelGroup: Identifiable, Sendable {
+    public var id: String { key }
+    public let key: String            // đường dẫn .app, hoặc đường dẫn file thực thi nếu không thuộc app nào
+    public let name: String
+    public let appURL: URL?
+    public var pids: [Int32]
+    public var rssBytes: Int64
+    /// Kiến trúc có trong app (nil nếu không đọc được / không phải app): có arm64 nghĩa là app đã có bản native,
+    /// chỉ đang bị mở bằng Rosetta; không có nghĩa là cần bản cập nhật từ nhà phát hành.
+    public var hasNative: Bool?
+    public var processCount: Int { pids.count }
+}
+
+extension Optimization {
+    /// Máy dùng chip Apple Silicon (Rosetta chỉ có ý nghĩa ở đây).
+    public static var isAppleSilicon: Bool {
+        var v: Int32 = 0; var size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm64", &v, &size, nil, 0) == 0 && v == 1
+    }
+
+    /// Các app/tiến trình đang chạy qua Rosetta, nhóm theo app, nặng RAM trước.
+    /// Dựa vào cờ P_TRANSLATED (0x20000) của tiến trình — đúng thứ Activity Monitor hiển thị ở cột "Kind".
+    /// Bỏ qua thành phần hệ thống (/System, /usr, /bin…) vì người dùng không xử lý được.
+    public static func rosettaGroups() async -> [IntelGroup] {
+        let out = await ProcessRunner.run(["ps", "-axo", "pid=,flags=,rss=,comm="]).stdout
+        let me = getpid()
+        let systemPrefixes = ["/System/", "/usr/", "/bin/", "/sbin/", "/Library/Apple/", "/private/var/db/"]
+        var groups: [String: IntelGroup] = [:]
+        for line in out.split(separator: "\n") {
+            let p = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
+            guard p.count == 4, let pid = Int32(p[0]), let flags = UInt32(p[1], radix: 16), flags & 0x20000 != 0,
+                  let rssKB = Int64(p[2]), pid != me else { continue }
+            let comm = String(p[3])
+            if systemPrefixes.contains(where: { comm.hasPrefix($0) }) { continue }
+            if (comm as NSString).lastPathComponent == "ps" { continue }
+            let app = appBundle(containing: comm)
+            let key = app?.path ?? comm
+            if var g = groups[key] {
+                g.pids.append(pid); g.rssBytes += rssKB * 1024; groups[key] = g
+            } else {
+                let name = app.map { FileManager.default.displayName(atPath: $0.path) } ?? (comm as NSString).lastPathComponent
+                var native: Bool? = nil
+                if let app, let archs = Bundle(url: app)?.executableArchitectures?.map(\.intValue) {
+                    native = archs.contains(0x0100000c)   // NSBundleExecutableArchitectureARM64
+                }
+                groups[key] = IntelGroup(key: key, name: name, appURL: app, pids: [pid], rssBytes: rssKB * 1024, hasNative: native)
+            }
+        }
+        return groups.values.sorted { $0.rssBytes > $1.rssBytes }
+    }
+}

@@ -20,11 +20,20 @@ struct OptimizationView: View {
     /// Các mục người dùng đã đảo trạng thái so với mặc định (mặc định: bật nếu app đang rảnh).
     @ViewState private var toggled: Set<Int32> = []
     @ViewState private var purging = false
-    @ViewState private var tab: Tab = .performance
+    @ViewState private var tab: Tab = .overview
     @ViewState private var collapsedGroups: Set<String> = ["apple"]
+    /// Mục khởi động được tick để gỡ (chỉ mục của user; mục hệ thống cần admin nên không tick được).
+    @ViewState private var intelGroups: [IntelGroup] = []
+    @ViewState private var picked: Set<String> = []
+    @ViewState private var query = ""
+    @ViewState private var launchSort: LaunchSort = .name
+    @ViewState private var confirmRemove = false
+    @ViewState private var removing = false
 
-    enum Tab: Hashable { case performance, startup }
+    /// Các mục của màn Tối ưu (cột trái): tổng quan, tiến trình chạy nặng, RAM, Launch Agents, mục đăng nhập.
+    enum Tab: Hashable, CaseIterable { case overview, heavy, memory, intel, launch, login }
     enum SortMode: Hashable { case cpu, ram }
+    enum LaunchSort: Hashable { case name, status }
 
     struct Reclaim: Identifiable {
         let g: Optimization.AppMemory
@@ -63,7 +72,9 @@ struct OptimizationView: View {
     }
 
     var filtered: [LaunchItem] {
-        items.filter { i in
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let list = items.filter { i in
+            if !q.isEmpty, !(i.label.lowercased().contains(q) || i.vendor.lowercased().contains(q) || (i.program ?? "").lowercased().contains(q)) { return false }
             switch filter {
             case .all: return true
             case .running: return i.loaded && !i.disabled
@@ -71,7 +82,12 @@ struct OptimizationView: View {
             case .system: return i.requiresAdmin
             }
         }
+        switch launchSort {
+        case .name: return list.sorted { $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending }
+        case .status: return list.sorted { ($0.disabled ? 1 : 0, $0.label.lowercased()) < ($1.disabled ? 1 : 0, $1.label.lowercased()) }
+        }
     }
+    var pickedItems: [LaunchItem] { items.filter { picked.contains($0.id) && !$0.requiresAdmin } }
     var enabledCount: Int { items.filter { !$0.disabled }.count }
     var sortedConsumers: [Optimization.Consumer] { sortMode == .cpu ? consumers : memConsumers }
     var visibleConsumers: [Optimization.Consumer] { showAll ? Array(sortedConsumers.prefix(15)) : Array(sortedConsumers.prefix(6)) }
@@ -83,28 +99,76 @@ struct OptimizationView: View {
         return c.name
     }
 
+    struct Category { let tab: Tab; let symbol: String; let tint: Color; let title: String; let subtitle: String }
+
+    var categories: [Category] {
+        let heavyCPU = consumers.filter { $0.cpu >= 30 }.count
+        let reclaim = reclaimable.count
+        return [
+            Category(tab: .overview, symbol: "gauge.with.dots.needle.50percent", tint: Theme.Info.base, title: tr("Tổng quan"), subtitle: tr("CPU, bộ nhớ, nhiệt độ")),
+            Category(tab: .heavy, symbol: "flame.fill", tint: Theme.danger, title: tr("Chạy nặng"),
+                     subtitle: heavyCPU > 0 ? trf("%@ tiến trình ngốn CPU", "\(heavyCPU)") : tr("Tiến trình ngốn CPU và RAM")),
+            Category(tab: .memory, symbol: "memorychip", tint: Theme.orange, title: tr("Giải phóng RAM"),
+                     subtitle: reclaim > 0 ? trf("%@ ứng dụng đáng thoát", "\(reclaim)") : tr("Không có gì cần thoát")),
+            Category(tab: .intel, symbol: "cpu", tint: Theme.pink, title: tr("Đang chạy Intel"),
+                     subtitle: !Optimization.isAppleSilicon ? tr("Máy dùng chip Intel")
+                         : (intelGroups.isEmpty ? tr("Không có app nào qua Rosetta") : trf("%@ ứng dụng qua Rosetta", "\(intelGroups.count)"))),
+            Category(tab: .launch, symbol: "paperplane.fill", tint: Theme.apps, title: "Launch Agents", subtitle: trf("%@ đang bật", "\(enabledCount)")),
+            Category(tab: .login, symbol: "power", tint: Theme.teal, title: tr("Mục đăng nhập"), subtitle: tr("App mở khi đăng nhập")),
+        ]
+    }
+
+    func categoryRow(_ c: Category) -> some View {
+        let on = tab == c.tab
+        return Button { tab = c.tab } label: {
+            HStack(spacing: 12) {
+                SolidIcon(symbol: c.symbol, tint: c.tint, size: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.title).font(.vt(size: 14, weight: .semibold)).foregroundStyle(Theme.Text.primary).lineLimit(1)
+                    Text(c.subtitle).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? Color.white.opacity(0.14) : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? Color.white.opacity(0.22) : .clear))
+            .contentShape(Rectangle())
+        }.buttonStyle(PlainPointerStyle())
+    }
+
+    var caption: String {
+        switch tab {
+        case .overview: return tr("Tài nguyên đang dùng và nhiệt độ")
+        case .heavy: return tr("Tiến trình đang ngốn CPU và RAM")
+        case .memory: return tr("Thoát các app nặng RAM để lấy lại bộ nhớ")
+        case .intel: return tr("App chưa chạy native trên Apple Silicon, tốn thêm RAM và CPU")
+        case .launch: return tr("Những gì tự chạy khi mở máy hoặc đăng nhập")
+        case .login: return tr("App tự mở khi bạn đăng nhập")
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            PageHeader(caption: tab == .performance ? tr("Tài nguyên đang dùng, nhiệt độ và tiến trình ngốn máy") : tr("Những gì tự chạy khi mở máy hoặc đăng nhập"),
-                       title: tr("Tối ưu"),
-                       trailing: AnyView(HStack(spacing: 12) {
-                           ChipPicker(options: [(Tab.performance, tr("Hiệu năng")), (Tab.startup, tr("Khởi động"))], selection: $tab)
-                           Button { Task { await load() } } label: {
-                               HStack(spacing: 6) {
-                                   if loading { VSpinner(size: 14, lineWidth: 2) } else { Image(systemName: "arrow.clockwise") }
-                                   Text(tr("Làm mới"))
-                               }
-                           }.buttonStyle(SecondaryButtonStyle()).disabled(loading)
-                       }))
-            if tab == .performance {
-                gauges
-                TurboBoostCard()
-                memoryCleaner
-                processes
-            } else {
-                startupSummary
-                LoginItemsCard()
-                startup
+            PageHeader(caption: caption, title: tr("Tối ưu"),
+                       trailing: AnyView(Button { Task { await load() } } label: {
+                           HStack(spacing: 6) {
+                               if loading { VSpinner(size: 14, lineWidth: 2) } else { Image(systemName: "arrow.clockwise") }
+                               Text(tr("Làm mới"))
+                           }
+                       }.buttonStyle(SecondaryButtonStyle()).disabled(loading)))
+            HStack(alignment: .top, spacing: 18) {
+                VStack(spacing: 4) { ForEach(categories, id: \.tab) { categoryRow($0) } }
+                    .padding(8).frame(width: 270).glassSurface(radius: 18, strong: false)
+                VStack(alignment: .leading, spacing: 18) {
+                    switch tab {
+                    case .overview: gauges; TurboBoostCard()
+                    case .heavy: processes
+                    case .memory: memoryCleaner
+                    case .intel: intelCard
+                    case .launch: startupSummary; startup
+                    case .login: LoginItemsCard()
+                    }
+                }.frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
         .smooth(items.count).smooth(consumers.count).smooth(filter).smooth(showAll).smooth(tab).smooth(collapsedGroups)
@@ -258,9 +322,56 @@ struct OptimizationView: View {
         })
     }
 
+    var intelCard: some View {
+        SectionCard(title: tr("Đang chạy bằng Rosetta (Intel)"),
+                    subtitle: tr("Rosetta dịch app Intel sang Apple Silicon nên chậm hơn và tốn thêm RAM, pin. Cập nhật lên bản Apple Silicon nếu có."),
+                    symbol: "cpu", tint: Theme.pink, trailing: { EmptyView() }) {
+            if !Optimization.isAppleSilicon {
+                Text(tr("Máy này dùng chip Intel nên mọi app đều chạy Intel — không cần xử lý gì."))
+                    .font(Theme.Font.body).foregroundStyle(Theme.Text.secondary).frame(maxWidth: .infinity).padding(28)
+            } else if intelGroups.isEmpty {
+                Text(tr("Không có ứng dụng nào đang chạy qua Rosetta."))
+                    .font(Theme.Font.body).foregroundStyle(Theme.Text.secondary).frame(maxWidth: .infinity).padding(28)
+            } else {
+                ForEach(Array(intelGroups.enumerated()), id: \.element.id) { idx, g in intelRow(g, last: idx == intelGroups.count - 1) }
+            }
+        }
+    }
+
+    func intelRow(_ g: IntelGroup, last: Bool) -> some View {
+        let running = g.pids.compactMap { NSRunningApplication(processIdentifier: $0) }.first { $0.activationPolicy == .regular }
+        return ListRow(title: g.name,
+                       subtitle: ByteFormat.string(g.rssBytes) + (g.processCount > 1 ? " · " + trf("%@ tiến trình", "\(g.processCount)") : ""),
+                       showDivider: !last, leading: {
+            AppIconView(image: AppLookup.icon(forAppAt: g.appURL), fallback: "terminal.fill", size: 34)
+        }, trailing: {
+            HStack(spacing: 10) {
+                if g.hasNative == true { Pill(text: tr("Có bản native — mở lại không dùng Rosetta"), color: Theme.Signal.text) }
+                else if g.hasNative == false { Pill(text: tr("Chỉ có bản Intel"), color: Theme.Review.text) }
+                if let url = g.appURL {
+                    Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: { Image(systemName: "folder") }
+                        .buttonStyle(IconButtonStyle(diameter: 26)).help(tr("Hiện trong Finder"))
+                }
+                if let running {
+                    Button {
+                        running.terminate()
+                        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); await load() }
+                    } label: { Image(systemName: "xmark") }
+                        .buttonStyle(IconButtonStyle(diameter: 26)).help(tr("Thoát ứng dụng"))
+                } else { Color.clear.frame(width: 26, height: 26) }
+            }
+        })
+    }
+
     var startup: some View {
         SectionCard(title: tr("Mục khởi động"), subtitle: tr("Bật hoặc tắt mục khởi động mà không xóa file."), symbol: "power", tint: Theme.orange,
-                    trailing: { ChipPicker(options: Filter.allCases.map { ($0, $0.title) }, selection: $filter) }) {
+                    trailing: {
+            HStack(spacing: 10) {
+                VTextField(placeholder: tr("Tìm mục khởi động"), text: $query, width: 190)
+                ChipPicker(options: [(LaunchSort.name, tr("Tên")), (LaunchSort.status, tr("Trạng thái"))], selection: $launchSort)
+                ChipPicker(options: Filter.allCases.map { ($0, $0.title) }, selection: $filter)
+            }
+        }) {
             if filtered.isEmpty {
                 Text(tr("Không có mục khởi động nào")).font(Theme.Font.body).foregroundStyle(Theme.Text.secondary)
                     .frame(maxWidth: .infinity).padding(32)
@@ -277,7 +388,39 @@ struct OptimizationView: View {
                     ForEach(Array(g.items.enumerated()), id: \.element.id) { idx, i in launchRow(i, last: idx == g.items.count - 1) }
                 }
             }
+            if !picked.isEmpty { removeBar }
         }
+        .confirmDialog(isPresented: $confirmRemove,
+                       title: trf("Gỡ %@ mục khởi động?", "\(pickedItems.count)"),
+                       message: tr("Mục sẽ được tắt rồi chuyển vào Quarantine; khôi phục được trong Quarantine."),
+                       confirmTitle: tr("Gỡ"), symbol: "v.quarantine") { Task { await removePicked() } }
+    }
+
+    var removeBar: some View {
+        HStack(spacing: 12) {
+            Text(trf("Đã chọn %@ mục", "\(pickedItems.count)")).font(Theme.Font.caption).foregroundStyle(Theme.Text.secondary)
+            Spacer()
+            Button(tr("Bỏ chọn")) { picked = [] }.buttonStyle(TextActionStyle(color: Theme.Text.secondary))
+            Button { confirmRemove = true } label: {
+                if removing { HStack(spacing: 8) { VSpinner(size: 15, lineWidth: 2); Text(tr("Đang gỡ…")) } } else { Text(tr("Gỡ")) }
+            }.buttonStyle(PrimaryButtonStyle()).disabled(pickedItems.isEmpty || removing)
+        }.padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    /// Tắt (bootout) rồi chuyển plist vào Quarantine — không xóa vĩnh viễn.
+    func removePicked() async {
+        let chosen = pickedItems
+        guard !chosen.isEmpty else { return }
+        removing = true
+        let scan = chosen.map { i in
+            ScanItem(url: i.plist, title: i.label, allocatedSize: Int64((try? i.plist.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0),
+                     category: "Launch Agents", ruleID: "launch-agent", safety: .review, selected: true)
+        }
+        await Uninstaller.bootout(scan)
+        await state.cleanLocal(scan, mode: .quarantine)
+        picked = []
+        await load()
+        removing = false
     }
 
     struct StartupGroup: Identifiable {
@@ -315,8 +458,14 @@ struct OptimizationView: View {
         let title = appURL.map(AppLookup.name(forAppAt:)) ?? i.label
         let binding = Binding<Bool>(get: { !(items.first { $0.id == i.id }?.disabled ?? i.disabled) },
                                     set: { _ in Task { await toggle(i) } })
+        let pickBinding = Binding<Bool>(get: { picked.contains(i.id) },
+                                        set: { on in if on { picked.insert(i.id) } else { picked.remove(i.id) } })
         return ListRow(title: title, subtitle: title == i.label ? (i.program ?? i.plist.path) : i.label, monoSubtitle: true, showDivider: !last, leading: {
-            AppIconView(image: AppLookup.icon(forAppAt: appURL), fallback: "gearshape.fill", size: 34)
+            HStack(spacing: 12) {
+                // Mục cần admin (/Library) không gỡ được từ đây: để trống chỗ ô tick cho thẳng hàng.
+                if i.requiresAdmin { Color.clear.frame(width: 20, height: 20) } else { VCheckbox(isOn: pickBinding) }
+                AppIconView(image: AppLookup.icon(forAppAt: appURL), fallback: "gearshape.fill", size: 34)
+            }
         }, trailing: {
             HStack(spacing: 10) {
                 if i.requiresAdmin { Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(Theme.Text.tertiary).help(tr("Cần admin")) }
@@ -333,6 +482,7 @@ struct OptimizationView: View {
         async let c = Optimization.heavyConsumers(limit: 12)
         async let m = Optimization.memoryConsumers(limit: 40)
         async let g = Optimization.memoryByApp(limit: 30)
+        intelGroups = await Optimization.rosettaGroups()
         items = await a; consumers = await c; memConsumers = await m; appMem = await g; loading = false
     }
 
