@@ -202,6 +202,12 @@ final class AppState: ObservableObject {
     var appsCheckTask: Task<Void, Never>?
     @Published var lastUpdateCheck: Date? = UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date
     /// Mặc định BẬT: giám sát file mới chạy ngay khi mở app, trừ khi bạn đã tắt trong Cài đặt (lựa chọn đó được giữ).
+    /// AI tự xem cảnh báo real-time mới và đánh dấu an toàn những mục nó kết luận là lành tính. Tắt mặc định (gửi đường dẫn đã ẩn danh tới dịch vụ AI).
+    @Published var aiTriageRealtime: Bool = UserDefaults.standard.bool(forKey: "aiTriageRealtime") {
+        didSet { UserDefaults.standard.set(aiTriageRealtime, forKey: "aiTriageRealtime") }
+    }
+    var triageQueue: [FileAlert] = []
+    var triageTask: Task<Void, Never>?
     @Published var realtimeAtLaunch: Bool = (UserDefaults.standard.object(forKey: "realtimeAtLaunch") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(realtimeAtLaunch, forKey: "realtimeAtLaunch") }
     }
@@ -361,6 +367,7 @@ final class AppState: ObservableObject {
             MainActor.assumeIsolated { self?.checkFDA() }
         }
         if realtimeAtLaunch { setRealtime(true) }
+        enableAIAutomaticallyIfPossible()
         // Tự kiểm tra bản mới tối đa mỗi 24 giờ (cả khi app chạy lâu) và, nếu bật, tự cài lúc rảnh; chỉ khi chạy từ .app.
         if ProcessInfo.processInfo.environment["VUTIDY_PAGE"] == nil { startSelfUpdateWatch() }
         announceUpdateIfAny()
@@ -797,7 +804,7 @@ final class AppState: ObservableObject {
         realtimeOn = on
         if on {
             let m = RealtimeMonitor(onScan: { [weak self] p in Task { @MainActor in self?.lastScanned = p } },
-                                    onAlert: { [weak self] a in Task { @MainActor in guard let self, !self.isReviewed("file:" + a.path) else { return }; self.alerts.insert(a, at: 0) } })
+                                    onAlert: { [weak self] a in Task { @MainActor in guard let self, !self.isReviewed("file:" + a.path) else { return }; self.alerts.insert(a, at: 0); self.enqueueTriage(a) } })
             m.start(); realtime = m
         } else { realtime?.stop(); realtime = nil }
     }

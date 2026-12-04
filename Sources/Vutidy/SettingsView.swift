@@ -303,6 +303,11 @@ struct SettingsOverlay: View {
                     SwitchRow(isOn: $state.aiAdvisorEnabled, label: tr("Bật tư vấn AI"))
                 }
                 if state.aiAdvisorEnabled {
+                    SettingRow(title: tr("AI tự kiểm tra cảnh báo real-time"),
+                               desc: tr("Khi có cảnh báo file mới, AI tự đọc (đường dẫn đã ẩn danh, không gửi nội dung file) và đánh dấu an toàn nếu kết luận là lành tính. Mục đáng ngờ hoặc độc hại vẫn giữ lại để bạn xem; AI không bao giờ tự cách ly hay xóa."),
+                               showDivider: true) {
+                        SwitchRow(isOn: $state.aiTriageRealtime, label: tr("AI tự kiểm tra cảnh báo real-time"))
+                    }
                     SettingRow(title: tr("Nguồn AI"), desc: aiSourceDesc, showDivider: true) {
                         VSelect(selection: $state.aiProvider,
                                 options: ([AdvisorProvider.auto] + AdvisorProvider.installedCLIs + [.api]).map { ($0, $0.displayName) }, width: 200)

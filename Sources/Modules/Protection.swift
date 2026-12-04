@@ -204,6 +204,13 @@ public final class RealtimeMonitor: @unchecked Sendable {
             return
         }
         guard ["app", "dmg", "pkg", "mpkg", "sh", "command", "dylib"].contains(ext) || isMachO(path) else { return }
+        // File nằm BÊN TRONG một app khác (helper, framework…) mà app ngoài đã được Apple/nhà phát triển ký: đó là app tự cập nhật
+        // (ví dụ Chrome ghi Helper mới vào Frameworks). Chữ ký của app ngoài bao trùm các file này nên không báo.
+        if let r = path.range(of: ".app/"), path[r.upperBound...].isEmpty == false {
+            let outer = String(path[..<r.lowerBound]) + ".app"
+            let ot = PersistenceScanner.trust(of: outer)
+            if ot == .apple || ot == .signed { return }
+        }
         let trust = PersistenceScanner.trust(of: path)
         // Chỉ báo khi thật sự đáng ngờ: file tải từ Internet mà chưa được ký/Apple, hoặc file chưa ký nằm trong thư mục Ứng dụng.
         // Script/bản build do chính người dùng tạo (không có dấu quarantine) hay file đã ký thì bỏ qua để khỏi báo nhầm.
