@@ -93,7 +93,7 @@ struct CleanupView: View {
                                    onDismiss: { withAnimation(.easeOut(duration: 0.2)) { state.cleanSummary[id] = nil } })
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            PageHeader(caption: subtitle, title: ByteFormat.string(items.reduce(0) { $0 + $1.allocatedSize }) + " · " + section.title,
+            PageHeader(caption: subtitle, title: ByteFormat.string(items.reduce(0) { $0 + $1.allocatedSize }) + " · " + section.title, detail: safetySplit,
                        trailing: AnyView(Button { Task { await state.scan(id) } } label: {
                            HStack(spacing: 6) {
                                if scanning { VSpinner(size: 14, lineWidth: 2) } else { Image(systemName: "arrow.clockwise") }
@@ -122,6 +122,13 @@ struct CleanupView: View {
             }
             .animation(.easeInOut(duration: 0.35), value: items.map(\.id))
         }
+    }
+
+    /// Tiêu đề là tổng, còn popover chỉ báo phần an toàn: tách hai phần để hai con số khớp nhau. Chỉ có một loại thì tổng đã đủ rõ.
+    var safetySplit: String? {
+        let safe = state.safeBytes(id), review = items.reduce(0) { $0 + $1.allocatedSize } - safe
+        guard safe > 0, review > 0 else { return nil }
+        return trf("%@ an toàn để dọn · %@ cần xem lại", ByteFormat.string(safe), ByteFormat.string(review))
     }
 
     var subtitle: String {

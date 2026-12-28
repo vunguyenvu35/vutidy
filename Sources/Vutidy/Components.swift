@@ -29,6 +29,8 @@ struct PageHeader: View {
     @EnvironmentObject var state: AppState
     let caption: String
     let title: String
+    /// Dòng số liệu dưới mô tả (ví dụ tách phần an toàn / cần xem lại).
+    var detail: String? = nil
     var trailing: AnyView? = nil
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
@@ -36,6 +38,7 @@ struct PageHeader: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.vt(size: 24, weight: .bold)).foregroundStyle(Theme.Text.primary).lineLimit(2)
                 Text(caption).font(Theme.Font.body).foregroundStyle(Theme.Text.secondary).lineLimit(2)
+                if let detail { Text(detail).font(Theme.Font.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.Text.primary).lineLimit(2) }
             }
             Spacer()
             trailing
