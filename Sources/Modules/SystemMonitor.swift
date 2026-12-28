@@ -111,6 +111,13 @@ public final class SystemMonitor: @unchecked Sendable {
         return total > 0 ? ((user + nice) / total, sys / total) : (0, 0)
     }
 
+    /// Thời gian từ lúc khởi động máy, tính cả lúc máy ngủ (`ProcessInfo.systemUptime` dừng đếm khi ngủ).
+    public static func uptime(now: Date = Date()) -> TimeInterval {
+        var tv = timeval(); var size = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &tv, &size, nil, 0) == 0, tv.tv_sec > 0 else { return ProcessInfo.processInfo.systemUptime }
+        return max(0, now.timeIntervalSince1970 - Double(tv.tv_sec))
+    }
+
     /// Tên chip, ví dụ "Intel(R) Core(TM) i9-9880H CPU @ 2.30GHz" hoặc "Apple M2 Pro".
     public static var cpuBrand: String {
         var size = 0

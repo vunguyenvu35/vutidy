@@ -30,8 +30,10 @@ public struct SystemContext: Sendable {
     public var battery: BatteryInfo?
     public var memory: MemoryInfo?
     public var devJunkSafeBytes: Int64 = 0
-    /// Rác hệ thống + AI an toàn để dọn (từ kết quả quét gần nhất; 0 = chưa quét).
+    /// Rác hệ thống an toàn để dọn (từ kết quả quét gần nhất; 0 = chưa quét).
     public var junkSafeBytes: Int64 = 0
+    /// Số snapshot Time Machine cục bộ (thứ duy nhất trong phần purgeable mà Vutidy dọn được).
+    public var localSnapshots: Int = 0
     public var outdatedApps: Int = 0
     /// Dung lượng Thùng rác (0 = chưa đo được, ví dụ thiếu Full Disk Access).
     public var trashBytes: Int64 = 0
@@ -68,8 +70,9 @@ public struct DefaultRecommendations: RecommendationProvider {
     public init() {}
     public func evaluate(_ c: SystemContext, _ t: RecommendationThresholds) -> [Recommendation] {
         var r: [Recommendation] = []
-        if c.disk.purgeable > t.purgeableBytes {
-            r.append(.init(id: "purgeable", priority: 90, icon: "internaldrive", title: trf("Giải phóng %@ dung lượng purgeable.", "\(ByteFormat.string(c.disk.purgeable))"),
+        // Purgeable phần lớn là cache macOS tự thu hồi; không có snapshot thì bấm dọn cũng không giải phóng được gì.
+        if c.localSnapshots > 0, c.disk.purgeable > t.purgeableBytes {
+            r.append(.init(id: "purgeable", priority: 90, icon: "internaldrive", title: trf("%@ snapshot Time Machine cục bộ đang chiếm chỗ.", "\(c.localSnapshots)"),
                            actionTitle: tr("Dọn snapshot"), action: .thinSnapshots, severity: Double(c.disk.purgeable)))
         }
         if c.disk.total > 0, c.disk.freeFraction < t.diskFreeFraction {

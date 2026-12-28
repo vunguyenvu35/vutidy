@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import CoreKit
+import Modules
 
 // MARK: - Khối cơ bản
 
@@ -26,6 +27,29 @@ struct AppIconView: View {
     var body: some View {
         if let image { Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size) }
         else { IconTile(symbol: fallback, tint: Theme.Text.secondary, size: size) }
+    }
+}
+
+/// Icon cho một tiến trình bất kỳ, kể cả công cụ dòng lệnh và daemon (không có icon riêng).
+enum ProcessIcon {
+    /// App có cửa sổ gần nhất đã mở tiến trình này (lần theo tiến trình cha), ví dụ `claude` → Claude.
+    static func owningApp(_ pid: Int32) -> NSRunningApplication? {
+        var cur: Int32? = pid
+        for _ in 0..<8 {
+            guard let c = cur, c > 1 else { return nil }
+            if let a = NSRunningApplication(processIdentifier: c), a.activationPolicy == .regular { return a }
+            cur = Optimization.parentPID(of: c)
+        }
+        return nil
+    }
+
+    static func image(_ pid: Int32) -> NSImage? {
+        NSRunningApplication(processIdentifier: pid)?.icon ?? owningApp(pid)?.icon
+    }
+
+    /// Không có app nào: bánh răng cho thành phần macOS, terminal cho công cụ dòng lệnh.
+    static func fallbackSymbol(_ pid: Int32) -> String {
+        Optimization.isSystemProcess(pid) ? "gearshape" : "terminal.fill"
     }
 }
 

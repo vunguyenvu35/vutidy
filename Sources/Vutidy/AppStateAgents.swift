@@ -85,7 +85,7 @@ extension AppState {
             // Không có gì để dọn (đã dọn rồi hoặc kết quả đã đổi): không được đánh dấu "Đã xong".
             guard cleaned else { notify(tr("Không còn mục nào để dọn trong nhóm này."), .warning); return }
             var r = smart ?? SmartScanResult()
-            r.cleanup = results.values.flatMap { $0 }
+            r.cleanup = smartCleanupItems
             smart = r
         case .cleanTool:
             var cleaned = false
@@ -103,7 +103,7 @@ extension AppState {
             }
             guard cleaned else { notify(tr("Không còn mục nào để dọn trong nhóm này."), .warning); return }
             var r = smart ?? SmartScanResult()
-            r.cleanup = results.values.flatMap { $0 }
+            r.cleanup = smartCleanupItems
             smart = r
         case .terminateAgents:
             for a in (smart?.flaggedAgents ?? []) { await terminateAgent(a) }

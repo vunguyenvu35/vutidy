@@ -62,7 +62,8 @@ final class PopoverDetailPanel {
         watchdog?.invalidate(); watchdog = nil
         guard let p = panel else { return }
         panel = nil
-        guard animated, p.isVisible else { p.orderOut(nil); return }
+        // Gỡ nội dung để tác vụ `.task` của panel (làm mới định kỳ) bị hủy cùng panel.
+        guard animated, p.isVisible else { p.orderOut(nil); p.contentView = nil; return }
         var f = p.frame
         f.origin.x += 60
         NSAnimationContext.runAnimationGroup({ ctx in
@@ -70,7 +71,7 @@ final class PopoverDetailPanel {
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             p.animator().setFrame(f, display: true)
             p.animator().alphaValue = 0
-        }, completionHandler: { p.orderOut(nil) })
+        }, completionHandler: { p.orderOut(nil); p.contentView = nil })
     }
 }
 
@@ -109,6 +110,12 @@ private struct DetailPanelView: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .task {
             await reload()
+            // Danh sách CPU phải đi cùng biểu đồ đang chạy: làm mới đến khi panel đóng.
+            while kind == .cpu {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if Task.isCancelled { return }
+                await reload()
+            }
             // Bấm "Giải phóng" ở ô: mở panel và chạy luôn. Bộ nhớ → purge; ổ đĩa → quét rác (không tự xóa), kết quả ở Dọn rác hệ thống.
             guard autoRun else { return }
             if kind == .memory { await purge() }
@@ -121,7 +128,7 @@ private struct DetailPanelView: View {
         breakdown = SystemMonitor.memoryBreakdown()
         if kind == .memory { apps = await Optimization.memoryByApp(limit: 5); loadedApps = true; return }
         if kind == .network { wifi = await SystemMonitor.wifiName(); return }
-        if kind == .cpu { cpuApps = await Optimization.cpuByApp(limit: 12); loadedApps = true; return }
+        if kind == .cpu { cpuApps = await Optimization.cpuByApp(limit: 5); loadedApps = true; return }
         async let t = DiskBreakdown.trashSize()
         async let sm = DiskBreakdown.smartVerified()
         smart = await sm; smartLoaded = true
@@ -231,7 +238,7 @@ private struct DetailPanelView: View {
         let s = state.snapshot
         let user = s?.cpuUser ?? 0, sys = s?.cpuSystem ?? 0
         let temp = s?.cpuTemp
-        let up = ProcessInfo.processInfo.systemUptime
+        let up = SystemMonitor.uptime()
         let upText = up >= 86400 ? "\(Int(up / 86400))d \(Int(up / 3600) % 24)h" : (up >= 3600 ? "\(Int(up / 3600))h \(Int(up / 60) % 60)m" : "\(Int(up / 60))m")
         let upNote = up < 3600 ? tr("Bạn vừa khởi động máy.") : (up < 7 * 86400 ? tr("Máy đã chạy ổn định.") : tr("Máy đã chạy lâu, nên khởi động lại."))
         let hot = (temp ?? 0) >= 85 || (s?.thermal ?? .nominal) == .serious || (s?.thermal ?? .nominal) == .critical
@@ -300,11 +307,8 @@ private struct DetailPanelView: View {
     }
 
     var cpuConsumers: some View {
-        let rows = Array(cpuApps.compactMap { c -> (Optimization.AppMemory, NSRunningApplication)? in
-            // Gộp tiến trình về app đang chạy (bỏ daemon/helper không có app) để có tên + biểu tượng + nút Thoát.
-            guard let a = NSRunningApplication(processIdentifier: c.id), a.activationPolicy == .regular else { return nil }
-            return (c, a)
-        }.prefix(5))
+        // Hiện cả tiến trình dòng lệnh và daemon: chúng thường là thứ ngốn CPU thật. Chỉ app thông thường mới có nút Thoát.
+        let rows = cpuApps.map { ($0, NSRunningApplication(processIdentifier: $0.id)) }
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(tr("Ngốn CPU nhất")).textCase(.uppercase)
@@ -315,16 +319,22 @@ private struct DetailPanelView: View {
             .font(.vt(size: 11, weight: .semibold)).foregroundStyle(Theme.Text.secondary)
             .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
             ForEach(Array(rows.enumerated()), id: \.element.0.id) { i, r in
-                let canQuit = r.1.bundleIdentifier != "com.apple.finder" && r.1.processIdentifier != getpid()
+                let name = r.1?.localizedName ?? r.0.name
+                let quittable = r.1.flatMap { $0.activationPolicy == .regular && $0.bundleIdentifier != "com.apple.finder" && $0.processIdentifier != getpid() ? $0 : nil }
+                // Tên tiến trình con ngốn nhất, trừ khi chỉ là helper cùng tên app.
+                let detail = r.0.topProcess.flatMap { $0.hasPrefix(name) || $0 == r.0.name ? nil : $0 }
                 HStack(spacing: 10) {
-                    AppIconView(image: r.1.icon, fallback: "terminal.fill", size: 26)
-                    Text(r.1.localizedName ?? r.0.name).font(.vt(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                    AppIconView(image: r.1?.icon ?? ProcessIcon.image(r.0.id), fallback: ProcessIcon.fallbackSymbol(r.0.id), size: 26)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(name).font(.vt(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                        if let detail { Text(detail).font(.vt(size: 10.5)).foregroundStyle(Theme.Text.secondary).lineLimit(1) }
+                    }
                     Spacer(minLength: 8)
                     Text(String(format: "%.1f%%", Optimization.machinePercent(r.0.cpu))).font(.vt(size: 12.5, weight: .semibold)).monospacedDigit()
                         .foregroundStyle(Optimization.machinePercent(r.0.cpu) >= 20 ? Theme.Review.base : Theme.Text.secondary)
                     Group {
-                        if canQuit {
-                            Button(tr("Thoát")) { r.1.terminate(); Task { try? await Task.sleep(nanoseconds: 1_500_000_000); await reload() } }
+                        if let app = quittable {
+                            Button(tr("Thoát")) { app.terminate(); Task { try? await Task.sleep(nanoseconds: 1_500_000_000); await reload() } }
                                 .buttonStyle(MiniButtonStyle())
                         } else { Color.clear }
                     }.frame(width: 56, alignment: .trailing)
@@ -338,7 +348,7 @@ private struct DetailPanelView: View {
             }
             Spacer(minLength: 6)
         }
-        .frame(maxWidth: .infinity, minHeight: 40 * 5 + 40, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 40 * 5 + 46, alignment: .topLeading)
         .glassSurface(radius: 14, strong: false)
     }
 

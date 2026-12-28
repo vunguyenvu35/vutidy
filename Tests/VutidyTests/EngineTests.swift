@@ -192,6 +192,12 @@ import Foundation
         var healthy = SystemContext(disk: DiskInfo(total: 1000, available: 600, availableImportant: 600)); healthy.lastDeepScan = Date(); healthy.lastMalwareCheck = Date()
         #expect(RecommendationEngine().cards(for: healthy).isEmpty)
     }
+    @Test func purgeableIsOnlySuggestedWhenSnapshotsExist() {
+        var ctx = SystemContext(disk: DiskInfo(total: 1_000_000_000_000, available: 320_000_000_000, availableImportant: 416_000_000_000))
+        #expect(!RecommendationEngine().cards(for: ctx).contains { $0.id == "purgeable" })
+        ctx.localSnapshots = 2
+        #expect(RecommendationEngine().cards(for: ctx).first { $0.id == "purgeable" }?.action == .thinSnapshots)
+    }
     @Test func fullTrashGetsACardAboveFiveGB() {
         var ctx = SystemContext(disk: DiskInfo(total: 1000, available: 600, availableImportant: 600))
         ctx.lastDeepScan = Date(); ctx.lastMalwareCheck = Date()

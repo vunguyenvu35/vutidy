@@ -564,21 +564,23 @@ struct PopoverView: View {
         .padding(.top, 2)
     }
 
-    /// Số byte rác an toàn đã biết từ lần quét gần nhất (0 nếu chưa quét).
-    var junkBytes: Int64 { state.smart?.cleanableBytes ?? 0 }
-
-    /// Nút chính đổi theo tình trạng máy: có gợi ý cần dọn (RAM áp lực, purgeable, ổ đầy, dev junk…) thì hiện hành động đó.
-    var cleanSuggestion: Recommendation? {
-        state.recommendations.first { [.thinSnapshots, .openSpaceLens, .openDevJunk, .openOptimization, .openCleanup].contains($0.action) }
+    /// Việc khác nên làm khi không có nhóm rác nào đáng dọn. Không gồm purgeable: đó là dung lượng macOS tự lấy lại, không phải rác.
+    var otherSuggestion: Recommendation? {
+        state.recommendations.first { [.openSpaceLens, .openOptimization].contains($0.action) }
     }
 
+    /// Ưu tiên nhóm rác an toàn lớn nhất đạt ngưỡng (hiện dung lượng, mở đúng trang của nhóm), rồi tới ổ đầy / RAM áp lực,
+    /// nhóm lớn cần xem lại, cuối cùng là Smart Scan.
     @ViewBuilder var primaryButton: some View {
-        if let r = cleanSuggestion {
+        let target = state.cleanTarget
+        if let t = target, !t.needsReview || otherSuggestion == nil, let page = Page.allCases.first(where: { $0.cleanupID == t.moduleID }) {
+            let name = page == .trash ? tr("Thùng rác") : page.title, size = ByteFormat.string(t.bytes)
+            Button { state.section = page; activate() } label: {
+                footerLabel(t.needsReview ? trf("Xem lại %@ · %@", size, name) : trf("Dọn tới %@ · %@", size, name), icon: "sparkles")
+            }.buttonStyle(FooterLinkStyle())
+        } else if let r = otherSuggestion {
             Button { state.perform(r.action); activate() } label: { footerLabel(footerTitle(for: r), icon: "sparkles") }
                 .buttonStyle(FooterLinkStyle()).help(r.title)
-        } else if junkBytes > 0 {
-            Button { state.section = .systemJunk; activate() } label: { footerLabel(trf("Dọn tới %@ rác", ByteFormat.string(junkBytes)), icon: "sparkles") }
-                .buttonStyle(FooterLinkStyle())
         } else {
             Button { state.section = .smartScan; activate() } label: { footerLabel(tr("Mở Vutidy"), icon: "arrow.up.right", trailing: true) }.buttonStyle(FooterLinkStyle())
         }
@@ -595,9 +597,7 @@ struct PopoverView: View {
     func footerTitle(for r: Recommendation) -> String {
         switch r.id {
         case "memory-pressure": tr("Giải phóng bộ nhớ")
-        case "purgeable": tr("Dọn purgeable")
         case "disk-low": tr("Dọn ổ đĩa")
-        case "dev-junk": tr("Dọn Dev Junk")
         default: r.actionTitle
         }
     }

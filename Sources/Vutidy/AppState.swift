@@ -463,31 +463,41 @@ final class AppState: ObservableObject {
 
     private static let bgScanInterval: TimeInterval = 6 * 3600
     private var bgScanTimer: Timer?
+    /// Số snapshot Time Machine cục bộ: có thì mới gợi ý dọn snapshot.
+    private var localSnapshots = 0
 
-    /// Quét âm thầm rác hệ thống + AI mỗi 6 giờ (lần đầu ~30 giây sau khi mở app, nếu lần quét gần nhất đã cũ) để thẻ "Dọn tới X rác"
+    /// Quét âm thầm các nhóm ở mục Dọn dẹp mỗi 6 giờ (lần đầu ~30 giây sau khi mở app, nếu lần quét gần nhất đã cũ) để thẻ "Dọn tới X rác"
     /// tự hiện mà không cần người dùng quét tay. Không đụng tới trạng thái "đang quét" của giao diện và không bao giờ tự xóa gì.
     func startBackgroundJunkScan() {
         bgScanTimer?.invalidate()
         bgScanTimer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.backgroundJunkScanIfDue() }
+            Task { @MainActor in await self?.refreshLocalSnapshots(); await self?.backgroundJunkScanIfDue() }
         }
         Task { @MainActor [weak self] in
+            await self?.refreshLocalSnapshots()
             try? await Task.sleep(nanoseconds: 30 * 1_000_000_000)
             await self?.backgroundJunkScanIfDue()
         }
     }
 
+    func refreshLocalSnapshots() async { localSnapshots = await Maintenance.localSnapshots().count }
+
     func backgroundJunkScanIfDue() async {
         guard !smartScanning else { return }
         let key = "lastBackgroundJunkScan"
-        if let last = UserDefaults.standard.object(forKey: key) as? Date, Date().timeIntervalSince(last) < Self.bgScanInterval { return }
-        for id in ["system-junk", "ai"] {
+        // Mail và Ảnh chỉ quét nền khi đã có Full Disk Access, để không làm macOS bật hộp thoại xin quyền bất ngờ.
+        let ids = ["system-junk", "dev-junk", "ai", "privacy"] + (hasFDA ? ["mail", "photos"] : [])
+        let last = UserDefaults.standard.object(forKey: key) as? Date
+        let stale = last.map { Date().timeIntervalSince($0) >= Self.bgScanInterval } ?? true
+        // Kết quả chỉ nằm trong bộ nhớ: sau khi mở lại app, nhóm nào chưa có số thì vẫn quét dù chưa tới 6 giờ.
+        guard stale || ids.contains(where: { results[$0] == nil }) else { return }
+        for id in ids where stale || results[id] == nil {
             guard !scanning.contains(id) else { continue }
             let items = (try? await module(for: id).scan(progress: { _ in })) ?? []
             results[id] = items.sorted { $0.allocatedSize > $1.allocatedSize }
             lastChecked[id] = Date()
         }
-        UserDefaults.standard.set(Date(), forKey: key)
+        if stale { UserDefaults.standard.set(Date(), forKey: key) }
         pollSystem()
     }
 
@@ -500,6 +510,25 @@ final class AppState: ObservableObject {
         let kept = alerts.filter { FileManager.default.fileExists(atPath: $0.path) && seen.insert($0.path).inserted }
         if kept.count != alerts.count { alerts = kept }
     }
+
+    /// Dung lượng an toàn để dọn của một nhóm, theo kết quả quét gần nhất (kể cả quét nền); 0 nếu chưa quét.
+    func safeBytes(_ id: String) -> Int64 {
+        (results[id] ?? []).filter { $0.safety == .safe }.reduce(0) { $0 + $1.allocatedSize }
+    }
+
+    /// Nhóm đáng dọn nhất trong TẤT CẢ các trang ở mục Dọn dẹp (nil nếu không nhóm nào đạt ngưỡng).
+    var cleanTarget: CleanTarget? {
+        var sizes: [String: CleanTarget.Size] = [:]
+        for id in Page.allCases.compactMap(\.cleanupID) {
+            let safe = safeBytes(id), all = (results[id] ?? []).reduce(0) { $0 + $1.allocatedSize }
+            sizes[id] = .init(safe: safe, review: all - safe)
+        }
+        sizes["trash"] = .init(safe: trashBytes)   // đo riêng, luôn mới hơn kết quả quét
+        return CleanTarget.best(sizes)
+    }
+
+    /// Các nhóm thuộc Smart Scan. Kết quả của trang khác (Mail, Ảnh, Quyền riêng tư) không được cộng vào tổng của Smart Scan.
+    var smartCleanupItems: [ScanItem] { ["system-junk", "dev-junk", "ai", "trash"].flatMap { results[$0] ?? [] } }
 
     func pollSystem() {
         syncUsageScan()
@@ -522,8 +551,9 @@ final class AppState: ObservableObject {
         cpuSystemHistory = Array((cpuSystemHistory + [s.cpuSystem]).suffix(40))
         var ctx = SystemContext(disk: s.disk, battery: s.battery)
         ctx.memory = s.memory
-        ctx.devJunkSafeBytes = (results["dev-junk"] ?? []).filter { $0.safety == .safe }.reduce(0) { $0 + $1.allocatedSize }
-        ctx.junkSafeBytes = ["system-junk", "ai"].flatMap { results[$0] ?? [] }.filter { $0.safety == .safe }.reduce(0) { $0 + $1.allocatedSize }
+        ctx.devJunkSafeBytes = safeBytes("dev-junk")
+        ctx.junkSafeBytes = safeBytes("system-junk")
+        ctx.localSnapshots = localSnapshots
         ctx.loginItems = smart?.launchItems.filter { $0.scope == .userAgent }.count ?? 0
         ctx.lastDeepScan = lastDeepScan
         ctx.trashBytes = trashBytes
@@ -794,7 +824,7 @@ final class AppState: ObservableObject {
             await clean(id, mode: id == "trash" && mode != .dryRun ? .permanent : mode)
         }
         var r = smart ?? SmartScanResult()
-        r.cleanup = results.values.flatMap { $0 }
+        r.cleanup = smartCleanupItems
         smart = r
     }
 
@@ -812,7 +842,8 @@ final class AppState: ObservableObject {
     func perform(_ a: RecommendationAction) {
         assistantOpen = false
         switch a {
-        case .openCleanup, .thinSnapshots: section = .maintenance
+        case .openCleanup: section = .systemJunk
+        case .thinSnapshots: section = .maintenance
         case .openSpaceLens: section = .spaceLens
         case .openDevJunk: section = .devJunk
         case .openUpdater: section = .updater

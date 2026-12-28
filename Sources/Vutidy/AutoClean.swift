@@ -27,7 +27,7 @@ extension AppState {
         }
         // Cập nhật kết quả Smart Scan theo những gì còn lại.
         var r = smart ?? SmartScanResult()
-        r.cleanup = results.values.flatMap { $0 }
+        r.cleanup = smartCleanupItems
         smart = r
 
         let waiting = ["system-junk", "dev-junk", "ai", "trash"].flatMap { results[$0] ?? [] }.filter { $0.safety == .safe }

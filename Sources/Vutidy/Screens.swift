@@ -48,15 +48,7 @@ struct OptimizationView: View {
     }
 
     /// App giao diện chịu trách nhiệm cho `pid` (đi ngược cây tiến trình: VM/helper → app chủ).
-    func owningApp(_ pid: Int32) -> NSRunningApplication? {
-        var cur: Int32? = pid
-        for _ in 0..<8 {
-            guard let c = cur, c > 1 else { return nil }
-            if let a = NSRunningApplication(processIdentifier: c), a.activationPolicy == .regular { return a }
-            cur = Optimization.parentPID(of: c)
-        }
-        return nil
-    }
+    func owningApp(_ pid: Int32) -> NSRunningApplication? { ProcessIcon.owningApp(pid) }
 
     /// Ứng viên để thoát: app nặng RAM THẬT (footprint, gồm cả máy ảo/helper và phần bị nén/swap), không phải app đang dùng.
     /// App đang bận CPU vẫn được liệt kê nhưng mặc định không chọn.
@@ -728,6 +720,7 @@ struct MaintenanceView: View {
         running = nil
         if r.ok { state.recordTask(); state.notify(trf("%@: hoàn tất", t.title)) } else { state.notify(trf("%@: thất bại", t.title), .error) }
         snapshots = await Maintenance.localSnapshots()
+        await state.refreshLocalSnapshots()
         state.pollSystem()
     }
 }

@@ -131,6 +131,14 @@ public enum Optimization {
         return n > 0 ? Int32(info.pbi_ppid) : nil
     }
 
+    /// Tiến trình là thành phần của macOS (WindowServer, daemon…), không phải công cụ người dùng chạy.
+    public static func isSystemProcess(_ pid: Int32) -> Bool {
+        var buf = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return false }
+        let path = String(cString: buf)
+        return ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/"].contains { path.hasPrefix($0) }
+    }
+
     static func processName(_ pid: Int32) -> String? {
         var buf = [CChar](repeating: 0, count: 256)
         return proc_name(pid, &buf, 255) > 0 ? String(cString: buf) : nil
@@ -152,15 +160,23 @@ public enum Optimization {
         public let footprint: Int64
         public let cpu: Double
         public let processCount: Int
+        /// Tên tiến trình trong nhóm đang dùng CPU nhiều nhất (ví dụ `rustc` do `claude` chạy), cộng dồn theo tên.
+        public var topProcess: String? = nil
     }
 
     /// Gộp theo app chịu trách nhiệm: helper của Chrome, VM của Docker/Claude… được tính vào đúng app chủ.
     public static func memoryByApp(limit: Int = 30) async -> [AppMemory] {
-        let groups = Dictionary(grouping: await allProcesses(), by: \.owner)
-        return groups.map { owner, ps in
-            AppMemory(id: owner, name: processName(owner) ?? ps[0].name, footprint: ps.reduce(0) { $0 + $1.rssBytes },
-                      cpu: ps.reduce(0) { $0 + $1.cpu }, processCount: ps.count)
-        }.sorted { $0.footprint > $1.footprint }.prefix(limit).map { $0 }
+        group(await allProcesses(), ownerName: processName).sorted { $0.footprint > $1.footprint }.prefix(limit).map { $0 }
+    }
+
+    static func group(_ all: [Consumer], ownerName: (Int32) -> String?) -> [AppMemory] {
+        Dictionary(grouping: all, by: \.owner).map { owner, ps in
+            let byName = Dictionary(grouping: ps, by: \.name).mapValues { $0.reduce(0) { $0 + $1.cpu } }
+            let top = byName.max { ($0.value, $1.key) < ($1.value, $0.key) }
+            return AppMemory(id: owner, name: ownerName(owner) ?? ps.first { $0.id == owner }?.name ?? ps[0].name,
+                             footprint: ps.reduce(0) { $0 + $1.rssBytes }, cpu: ps.reduce(0) { $0 + $1.cpu }, processCount: ps.count,
+                             topProcess: top.flatMap { $0.value > 0 ? $0.key : nil })
+        }
     }
 
     /// Gộp theo app chịu trách nhiệm, xếp theo CPU giảm dần (helper của Brave/Chrome… tính vào app chủ).
