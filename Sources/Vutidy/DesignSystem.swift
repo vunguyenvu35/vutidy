@@ -1107,7 +1107,35 @@ struct ConfirmDialogModifier: ViewModifier {
     }
 }
 
+/// Hộp thoại xác nhận cho một đối tượng cụ thể. `item` bị xóa ngay khi hộp thoại mở, nên giá trị được giữ lại và truyền thẳng cho `action`
+/// (đọc lại `item` trong `action` sẽ luôn được nil).
+struct ConfirmItemDialogModifier<Item>: ViewModifier {
+    @EnvironmentObject var state: AppState
+    @Binding var item: Item?
+    let title: (Item) -> String
+    let message: String
+    let confirmTitle: String
+    let destructive: Bool
+    let symbol: String
+    let action: (Item) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: item != nil) { _ in
+            guard let target = item else { return }
+            item = nil
+            state.confirmRequest = ConfirmRequest(title: title(target), message: message, confirmTitle: confirmTitle,
+                                                  destructive: destructive, symbol: symbol, action: { action(target) })
+        }
+    }
+}
+
 extension View {
+    func confirmDialog<Item>(item: Binding<Item?>, title: @escaping (Item) -> String, message: String, confirmTitle: String,
+                             destructive: Bool = false, symbol: String = "v.warn", action: @escaping (Item) -> Void) -> some View {
+        modifier(ConfirmItemDialogModifier(item: item, title: title, message: message, confirmTitle: confirmTitle,
+                                           destructive: destructive, symbol: symbol, action: action))
+    }
+
     func confirmDialog(isPresented: Binding<Bool>, title: String, message: String, confirmTitle: String,
                        destructive: Bool = false, symbol: String = "v.warn", action: @escaping () -> Void) -> some View {
         modifier(ConfirmDialogModifier(isPresented: isPresented, title: title, message: message, confirmTitle: confirmTitle,

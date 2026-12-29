@@ -182,20 +182,16 @@ struct OptimizationView: View {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
-        .confirmDialog(isPresented: Binding(get: { forceTarget != nil }, set: { if !$0 { forceTarget = nil } }),
-                       title: trf("Buộc thoát %@?", forceTarget?.localizedName ?? ""),
+        .confirmDialog(item: $forceTarget, title: { trf("Buộc thoát %@?", $0.localizedName ?? "") },
                        message: tr("Dữ liệu chưa lưu trong ứng dụng này sẽ mất."),
-                       confirmTitle: tr("Buộc thoát"), destructive: true, symbol: "v.warn") {
-            if let a = forceTarget { a.forceTerminate(); state.recordTask() }
-            forceTarget = nil
+                       confirmTitle: tr("Buộc thoát"), destructive: true, symbol: "v.warn") { app in
+            app.forceTerminate(); state.recordTask()
             Task { try? await Task.sleep(nanoseconds: 1_000_000_000); await load(); state.pollSystem() }
         }
-        .confirmDialog(isPresented: Binding(get: { hungToKill != nil }, set: { if !$0 { hungToKill = nil } }),
-                       title: trf("Buộc thoát %@?", hungToKill?.name ?? ""),
+        .confirmDialog(item: $hungToKill, title: { trf("Buộc thoát %@?", $0.name) },
                        message: tr("Dữ liệu chưa lưu trong ứng dụng này sẽ mất."),
-                       confirmTitle: tr("Buộc thoát"), destructive: true, symbol: "v.warn") {
-            if let a = hungToKill { HungApps.forceQuit(a); state.recordTask() }
-            hungToKill = nil
+                       confirmTitle: tr("Buộc thoát"), destructive: true, symbol: "v.warn") { app in
+            HungApps.forceQuit(app); state.recordTask()
             Task { try? await Task.sleep(nanoseconds: 800_000_000); hungApps = HungApps.list() }
         }
     }

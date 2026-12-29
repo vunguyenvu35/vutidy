@@ -57,11 +57,10 @@ struct ExtensionsView: View {
         .padding(.horizontal, 28).padding(.top, 32).padding(.bottom, 20)
         .smooth(loading).smooth(items.count).smooth(filter)
         .task { if items.isEmpty { await reload() } }
-        .confirmDialog(isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                       title: trf("Gỡ %@?", removing?.name ?? ""),
+        .confirmDialog(item: $removing, title: { trf("Gỡ %@?", $0.name) },
                        message: tr("Plugin được chuyển vào Quarantine, bạn có thể khôi phục trong vài ngày."),
-                       confirmTitle: tr("Gỡ"), destructive: true, symbol: "v.trash") {
-            if let r = removing { Task { await remove(r) } }
+                       confirmTitle: tr("Gỡ"), destructive: true, symbol: "v.trash") { target in
+            Task { await remove(target) }
         }
     }
 
